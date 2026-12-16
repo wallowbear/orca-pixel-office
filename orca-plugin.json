@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "pixel-office",
   "name": "Pixel Office",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "license": "MIT",
   "author": {
     "name": "wallowbear",
@@ -12,6 +12,27 @@
   "repository": "https://github.com/wallowbear/orca-pixel-office",
   "homepage": "https://github.com/wallowbear/orca-pixel-office#readme",
   "description": "2.5D Isometric Pixel Office — real-time visualization of all Orca Agents, Bots, and Workspaces with drag-to-pan, scroll-to-zoom, and one-click session focus.",
+  "cover": {
+    "path": "preview-dark.jpg",
+    "alt": "Pixel Office 2.5D isometric dark mode view showing Orca workspaces, bots, and live agents"
+  },
+  "screenshots": [
+    {
+      "path": "preview-dark.jpg",
+      "caption": "2.5D Isometric Pixel Office in dark mode with multi-floor Bots and Projects zones, status filters, and minimap.",
+      "alt": "Pixel Office 2.5D isometric dark mode view showing Orca workspaces, bots, and live agents"
+    },
+    {
+      "path": "preview.png",
+      "caption": "Warm light theme showing workspaces, agents, and real-time status overview.",
+      "alt": "Pixel Office warm theme preview showing workspaces and agents"
+    },
+    {
+      "path": "preview-agent-links.png",
+      "caption": "Dashed links connecting main agents and subagents in the same color to show task relationships.",
+      "alt": "Pixel Office showing dashed links between main agents and subagents"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.248"
   },

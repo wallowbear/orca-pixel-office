@@ -4,6 +4,10 @@
 
 像素小办公室是一个 Orca 插件，用等距像素场景展示 Orca 工作区和 Agent 状态。插件从 Orca 主机读取工作区、Agent 和会话信息，并通过本机 Orca CLI 补充 worker 的任务标题及父子关系。面板支持筛选状态、查看详情、聚焦终端或打开工作区。
 
+![像素小办公室深色主题预览](preview-dark.jpg)
+
+深色主题下的双层 Bots 与 Projects 区域、状态筛选及小地图视图。
+
 ![像素小办公室预览](preview.png)
 
 上图为插件面板预览。
@@ -17,13 +21,13 @@
 在 Orca 的插件设置中选择从 Git URL 安装，输入：
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.1
+https://github.com/wallowbear/orca-pixel-office#v0.2.2
 ```
 
 或使用 CLI：
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.1
+orca plugin install wallowbear/orca-pixel-office@v0.2.2
 ```
 
 按 Orca 提示检查并批准权限后启用插件，公开安装的插件标识为 `wallowbear.pixel-office`。
@@ -74,9 +78,9 @@ worker 还会在本机调用 `orca worktree ps --since 7d --json` 补充 Agent �
 
 ## 发布信息
 
-- 版本：`0.2.1`
+- 版本：`0.2.2`
 - GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git 标签：`v0.2.1`，对应清单中的版本。后续更新需修改版本并发布新标签。
+- Git 标签：`v0.2.2`，对应清单中的版本。后续更新需修改版本并发布新标签。
 
 代码推送到公开 GitHub 仓库、添加 `orca-plugin` Topic 并推送版本标签后，Orca 社区目录会自动检查收录。参见[官方发布说明](https://orca.dev/docs/plugins/publish)。公开安装时插件标识为 `<GitHub 仓库所有者>.pixel-office`，`local.pixel-office` 仅用于本地文件夹加载。
 

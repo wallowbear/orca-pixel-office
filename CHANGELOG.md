@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.2 - 2026-12-16
+
+- **Store listing:** Added cover image and screenshots (`preview-dark.jpg`, `preview.png`, `preview-agent-links.png`) to `orca-plugin.json` and synced README previews.
+- **商店展示：** 为 `orca-plugin.json` 添加封面图与三张预览截图（深色主题、暖色主题、Agent 连线），并同步更新三语 README。
+- **ストア表示：** `orca-plugin.json` にカバー画像と3枚のスクリーンショットを追加し、3言語の README を同期。
+
 ## 0.2.1 - 2026-12-16
 
 - **English:** Set English as the default UI language; added English, Simplified Chinese, and Japanese switching with local persistence.

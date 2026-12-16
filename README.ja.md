@@ -4,6 +4,10 @@
 
 ピクセルオフィスは、等角投影のピクセルアートシーンで Orca のワークスペースと Agent の状態を表示するプラグインです。Orca ホストからワークスペース、Agent、セッション情報を取得し、ローカルの Orca CLI で worker のタスク名と親子関係を補います。パネルでは状態の絞り込み、詳細表示、ターミナルへのフォーカス、ワークスペースを開く操作ができます。
 
+![ピクセルオフィスのダークモードプレビュー](preview-dark.jpg)
+
+Bots と Projects の2フロア構成、状態フィルター、ミニマップを備えたダークモード表示。
+
 ![ピクセルオフィスのプレビュー](preview.png)
 
 上の画像はプラグインパネルのプレビューです。
@@ -17,13 +21,13 @@
 Orca のプラグイン設定で Git URL からのインストールを選び、次を入力します。
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.1
+https://github.com/wallowbear/orca-pixel-office#v0.2.2
 ```
 
 または CLI を使います。
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.1
+orca plugin install wallowbear/orca-pixel-office@v0.2.2
 ```
 
 Orca の案内に従って権限を確認・承認してから、プラグインを有効にしてください。公開インストール時のプラグイン ID は `wallowbear.pixel-office` です。
@@ -74,9 +78,9 @@ worker は Agent のタスク名と親子関係を補うため、ローカルで
 
 ## 公開情報
 
-- バージョン：`0.2.1`
+- バージョン：`0.2.2`
 - GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git タグ：`v0.2.1`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
+- Git タグ：`v0.2.2`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
 
 公開 GitHub リポジトリへのコードの push、`orca-plugin` Topic の追加、バージョンタグの push 後、Orca コミュニティディレクトリが掲載可否を自動確認します。[公式公開ガイド](https://orca.dev/docs/plugins/publish)を参照してください。公開インストール時のプラグイン ID は `<GitHub リポジトリ所有者>.pixel-office` です。`local.pixel-office` はローカルフォルダーの読み込み専用です。
 
