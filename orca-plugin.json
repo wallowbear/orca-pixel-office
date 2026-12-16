@@ -1,0 +1,48 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "pixel-office",
+  "name": "像素小办公室",
+  "version": "0.2.0",
+  "license": "MIT",
+  "author": {
+    "name": "wallowbear",
+    "url": "https://github.com/wallowbear"
+  },
+  "repository": "https://github.com/wallowbear/orca-pixel-office",
+  "homepage": "https://github.com/wallowbear/orca-pixel-office#readme",
+  "description": "2.5D 等距视角（Isometric）像素小办公室 — 实时可视化所有 Orca Agent / Bot / 工作区状态，支持拖拽平移、滚轮缩放、点击小人查看详情并一键跳转会话。",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "pixel-office",
+        "title": "像素小办公室",
+        "icon": "bot",
+        "entry": "panel/index.html"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.created" },
+      { "on": "workspace.removed" },
+      { "on": "workspace.changed" }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

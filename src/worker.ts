@@ -1,0 +1,501 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import type { OrcaWorkerApi } from 'orca/worker'
+
+const execFileAsync = promisify(execFile)
+
+interface PsAgent {
+  paneKey?: string | null
+  orcaSessionId?: string | null
+  parentPaneKey?: string | null
+  stateStartedAt?: number | null
+  agentType?: string | null
+  taskTitle?: string | null
+  displayName?: string | null
+  prompt?: string | null
+  activity?: { listed?: boolean; title?: string | null; childOf?: string | null } | null
+}
+
+interface PsWorktree {
+  worktreeId?: string
+  path?: string
+  agents?: PsAgent[]
+}
+
+interface PsAgentInfo {
+  title: string
+  listed: boolean
+  isSubagent: boolean
+  paneKey: string | null
+  orcaSessionId: string | null
+  parentPaneKey: string | null
+}
+
+interface PsTitleIndex {
+  bySession: Map<string, PsAgentInfo>
+  byPane: Map<string, PsAgentInfo>
+  byKey: Map<string, string>
+  byTime: Map<string, PsAgentInfo>
+  byWs: Map<string, string>
+}
+
+let psCache: { at: number; index: PsTitleIndex } | null = null
+
+function cleanPsPrompt(raw?: string | null): string {
+  if (!raw) return ''
+  let s = raw.replace(/\s+/g, ' ').trim()
+  if (!s) return ''
+  const subjMatch = s.match(/Subject:\s*([^─\n]+)/i)
+  if (s.startsWith('──── From:') && subjMatch?.[1]) {
+    s = subjMatch[1].trim()
+  }
+  s = s.replace(/^(?:\[Image #\d+\]\s*)+/i, '').trim()
+  if (s.startsWith('You are working inside Orca')) return ''
+  return s.length > 60 ? `${s.slice(0, 58)}…` : s
+}
+
+function pickPsAgentTitle(ag: PsAgent): string {
+  const taskTitle = (ag.taskTitle || '').trim()
+  if (taskTitle) return taskTitle
+  const displayName = (ag.displayName || '').trim()
+  if (displayName) return displayName
+  const actTitle = (ag.activity?.title || '').trim()
+  const prompt = cleanPsPrompt(ag.prompt)
+  if (actTitle && actTitle.toLowerCase() !== 'home') return actTitle
+  if (prompt) return prompt
+  return actTitle
+}
+
+async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
+  const now = Date.now()
+  if (psCache && now - psCache.at < 3000) return psCache.index
+  const index: PsTitleIndex = {
+    bySession: new Map(),
+    byPane: new Map(),
+    byKey: new Map(),
+    byTime: new Map(),
+    byWs: new Map()
+  }
+  const candidates = [
+    process.env.ORCA_CLI_COMMAND,
+    '/Applications/Orca.app/Contents/Resources/bin/orca',
+    '/usr/local/bin/orca',
+    '/opt/homebrew/bin/orca',
+    'orca'
+  ].filter((c): c is string => Boolean(c))
+
+  for (const bin of candidates) {
+    try {
+      const { stdout } = await execFileAsync(bin, ['worktree', 'ps', '--since', '7d', '--json'], {
+        timeout: 4000,
+        maxBuffer: 8 * 1024 * 1024
+      })
+      const parsed = JSON.parse(stdout) as { result?: { worktrees?: PsWorktree[] } }
+      for (const wt of parsed.result?.worktrees ?? []) {
+        const wsKeys = [wt.worktreeId, wt.path].filter((k): k is string => Boolean(k))
+        for (const ag of wt.agents ?? []) {
+          const title = pickPsAgentTitle(ag)
+          const parentPaneKey = ag.parentPaneKey || ag.activity?.childOf || null
+          const info: PsAgentInfo = {
+            title,
+            listed: ag.activity?.listed !== false,
+            isSubagent: Boolean(parentPaneKey),
+            paneKey: ag.paneKey || null,
+            orcaSessionId: ag.orcaSessionId || null,
+            parentPaneKey
+          }
+          if (ag.orcaSessionId) {
+            index.bySession.set(ag.orcaSessionId, info)
+          }
+          if (ag.paneKey) {
+            index.byPane.set(ag.paneKey, info)
+          }
+          for (const wsKey of wsKeys) {
+            if (ag.stateStartedAt) {
+              index.byTime.set(`${wsKey}|t:${ag.stateStartedAt}`, info)
+              if (title) index.byKey.set(`${wsKey}|t:${ag.stateStartedAt}`, title)
+            }
+            if (title && ag.agentType && !index.byKey.has(`${wsKey}|a:${ag.agentType}`)) {
+              index.byKey.set(`${wsKey}|a:${ag.agentType}`, title)
+            }
+            if (title && !index.byWs.has(wsKey)) {
+              index.byWs.set(wsKey, title)
+            }
+          }
+        }
+      }
+      psCache = { at: now, index }
+      return index
+    } catch {
+      // try next candidate
+    }
+  }
+  return index
+}
+
+export type OfficeState = 'working' | 'needs-you' | 'done' | 'error' | 'idle'
+
+export interface OfficeMember {
+  id: string
+  name: string
+  workspaceId: string
+  workspaceName: string
+  project: string
+  isBot: boolean
+  isSubagent: boolean
+  isWorker: boolean
+  parentId: string | null
+  parentPaneKey: string | null
+  branch: string | null
+  kind: 'agent' | 'workspace'
+  agentKind: string | null
+  terminalId: string | null
+  sessionId: string | null
+  state: OfficeState
+  rawState: string
+  taskTitle: string
+  sinceAt: number | null
+  unread: boolean
+  terminalCount: number
+  focused: boolean
+}
+
+export interface OfficeSnapshot {
+  members: OfficeMember[]
+  focusedWorkspaceId: string | null
+  updatedAt: number
+  counts: {
+    all: number
+    working: number
+    needsYou: number
+    done: number
+    error: number
+    idle: number
+  }
+}
+
+// Track recent error/failure outcomes from agent.status.changed events
+const recentOutcomes = new Map<string, { outcome: string; at: number }>()
+
+function mapAgentState(
+  state: 'working' | 'blocked' | 'waiting' | 'done',
+  outcome?: string
+): OfficeState {
+  if (outcome === 'failure' || outcome === 'interruption') return 'error'
+  if (state === 'working') return 'working'
+  if (state === 'blocked' || state === 'waiting') return 'needs-you'
+  if (state === 'done') return 'done'
+  return 'idle'
+}
+
+function mapWorkspaceState(
+  state?: 'working' | 'permission' | 'done' | 'active' | 'inactive'
+): OfficeState {
+  if (state === 'working') return 'working'
+  if (state === 'permission') return 'needs-you'
+  if (state === 'done') return 'done'
+  return 'idle'
+}
+
+async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
+  let focusedWorkspaceId: string | null = null
+  try {
+    const ctx = await orca.host.call('workspace.readContext', {})
+    focusedWorkspaceId = ctx?.workspaceId ?? null
+  } catch {
+    // ignore
+  }
+
+  const [listResult, psTitles] = await Promise.all([
+    orca.host.call('workspace.list', { includeStatus: true }),
+    fetchWorktreePsTitles()
+  ])
+  const workspaces = listResult.workspaces ?? []
+  const members: OfficeMember[] = []
+  const memberByPaneKey = new Map<string, OfficeMember>()
+  const memberByOrcaSession = new Map<string, OfficeMember>()
+  const now = Date.now()
+
+  // Clean up stale outcomes older than 15 minutes
+  for (const [key, val] of recentOutcomes.entries()) {
+    if (now - val.at > 15 * 60 * 1000) recentOutcomes.delete(key)
+  }
+
+  // Fetch session history titles so non-dispatched sessions show their real conversation title
+  const sessionTitleById = new Map<string, string>()
+  const sessionTitleByWorkspace = new Map<string, string>()
+  if (orca.host.has('agent.listSessions')) {
+    try {
+      const sessRes = await orca.host.call('agent.listSessions', { limit: 200 })
+      for (const s of sessRes.sessions ?? []) {
+        const title = (s.title || '').trim()
+        if (!title) continue
+        if (s.sessionId && !sessionTitleById.has(s.sessionId)) {
+          sessionTitleById.set(s.sessionId, title)
+        }
+        if (s.workspaceId && !sessionTitleByWorkspace.has(s.workspaceId)) {
+          sessionTitleByWorkspace.set(s.workspaceId, title)
+        }
+      }
+    } catch {
+      // ignore if capability or host method is unavailable
+    }
+  }
+
+  // Fetch agents for each workspace (in parallel, capped reasonably)
+  const targetWorkspaces = workspaces.slice(0, 40)
+  const agentResults = await Promise.all(
+    targetWorkspaces.map(async (ws) => {
+      try {
+        const res = await orca.host.call('agents.list', { workspaceId: ws.id })
+        return { ws, agents: res.agents ?? [] }
+      } catch {
+        return { ws, agents: [] }
+      }
+    })
+  )
+
+  for (const { ws, agents } of agentResults) {
+    const isFocused = focusedWorkspaceId !== null && ws.id === focusedWorkspaceId
+    const rawProject = (ws.project || '').trim()
+    const isBot =
+      rawProject.toLowerCase() === 'bots' ||
+      (typeof ws.path === 'string' && ws.path.includes('/.orca/bots/'))
+    const botName = (ws.name || '').trim() || 'Bot'
+    const project = isBot ? botName : rawProject || ws.name
+    if (agents.length > 0) {
+      agents.forEach((ag, idx) => {
+        const psInfo =
+          (ag.sessionId ? psTitles.bySession.get(ag.sessionId) : undefined) ||
+          (ag.terminalId ? psTitles.byPane.get(ag.terminalId) : undefined) ||
+          psTitles.byTime.get(`${ws.id}|t:${ag.stateStartedAt}`) ||
+          (ws.path ? psTitles.byTime.get(`${ws.path}|t:${ag.stateStartedAt}`) : undefined)
+
+        // Filter out internal/unlisted agents (e.g. completed "New messages" orchestration workers)
+        if (psInfo && psInfo.listed === false) return
+
+        const isSubagent = Boolean(psInfo?.isSubagent) || Boolean(ag.task?.title)
+        const key = ag.terminalId ?? `${ws.id}#${idx}`
+        const recent = recentOutcomes.get(key)
+        const state = mapAgentState(ag.state, recent?.outcome)
+        const rawAg = ag as Record<string, unknown>
+        const agTaskTitle = ag.task?.title?.trim() || ''
+        const agPsTitle =
+          psInfo?.title ||
+          psTitles.byKey.get(`${ws.id}|t:${ag.stateStartedAt}`) ||
+          (ws.path ? psTitles.byKey.get(`${ws.path}|t:${ag.stateStartedAt}`) : '') ||
+          (ag.agent ? psTitles.byKey.get(`${ws.id}|a:${ag.agent}`) : '') ||
+          (ws.path && ag.agent ? psTitles.byKey.get(`${ws.path}|a:${ag.agent}`) : '') ||
+          ''
+        const agSessionTitle = ag.sessionId ? sessionTitleById.get(ag.sessionId) || '' : ''
+        const agTitle = ag.title?.trim() || ''
+        const agLastAsked = typeof rawAg.lastAsked === 'string' ? rawAg.lastAsked.trim() : ''
+        const agCommand = typeof rawAg.command === 'string' ? rawAg.command.trim() : ''
+        const agSummary = typeof rawAg.summary === 'string' ? rawAg.summary.trim() : ''
+        const label = agTitle || ws.name
+        const isRedundant = (s: string) => {
+          const low = s.toLowerCase()
+          return low === project.toLowerCase() || low === ws.name.toLowerCase()
+        }
+        const pickDistinct = (...vals: string[]) => vals.find((v) => v && !isRedundant(v)) || ''
+        const taskTitle = pickDistinct(
+          agTaskTitle,
+          agPsTitle,
+          agSessionTitle,
+          agTitle,
+          agLastAsked,
+          agCommand,
+          agSummary,
+          ws.branch || ''
+        )
+
+        const member: OfficeMember = {
+          id: `agent:${ws.id}:${ag.terminalId ?? idx}`,
+          name: label,
+          workspaceId: ws.id,
+          workspaceName: ws.name,
+          project,
+          isBot,
+          isSubagent,
+          isWorker: isSubagent,
+          parentId: null,
+          parentPaneKey: psInfo?.parentPaneKey ?? null,
+          branch: ws.branch,
+          kind: 'agent',
+          agentKind: ag.agent,
+          terminalId: ag.terminalId,
+          sessionId: ag.sessionId ?? null,
+          state,
+          rawState: ag.state,
+          taskTitle,
+          sinceAt: ag.stateStartedAt || ws.status?.lastActivityAt || null,
+          unread: Boolean(ws.status?.unread),
+          terminalCount: ws.status?.terminalCount ?? 1,
+          focused: isFocused
+        }
+        members.push(member)
+        if (psInfo?.paneKey) memberByPaneKey.set(psInfo.paneKey, member)
+        if (psInfo?.orcaSessionId) memberByOrcaSession.set(psInfo.orcaSessionId, member)
+      })
+    } else {
+      const state = mapWorkspaceState(ws.status?.state)
+      const rawWs = ws as Record<string, unknown>
+      const wsSummary =
+        (typeof rawWs.lastAsked === 'string' && rawWs.lastAsked.trim()) ||
+        (typeof rawWs.summary === 'string' && rawWs.summary.trim()) ||
+        (typeof rawWs.title === 'string' && rawWs.title.trim()) ||
+        psTitles.byWs.get(ws.id) ||
+        (ws.path ? psTitles.byWs.get(ws.path) : '') ||
+        sessionTitleByWorkspace.get(ws.id) ||
+        ''
+      const taskTitle = wsSummary || ws.branch || ws.name
+
+      members.push({
+        id: `ws:${ws.id}`,
+        name: ws.name,
+        workspaceId: ws.id,
+        workspaceName: ws.name,
+        project,
+        isBot,
+        isSubagent: false,
+        isWorker: false,
+        parentId: null,
+        parentPaneKey: null,
+        branch: ws.branch,
+        kind: 'workspace',
+        agentKind: null,
+        terminalId: null,
+        sessionId: null,
+        state,
+        rawState: ws.status?.state ?? 'inactive',
+        taskTitle,
+        sinceAt: ws.status?.lastActivityAt ?? null,
+        unread: Boolean(ws.status?.unread),
+        terminalCount: ws.status?.terminalCount ?? 0,
+        focused: isFocused
+      })
+    }
+  }
+
+  // Resolve parentId for subagents so frontend can inherit the root main agent's color
+  const memberByTerminal = new Map<string, OfficeMember>()
+  const memberBySession = new Map<string, OfficeMember>()
+  for (const m of members) {
+    if (m.terminalId) memberByTerminal.set(m.terminalId, m)
+    if (m.sessionId) memberBySession.set(m.sessionId, m)
+  }
+  const findDirectParent = (m: OfficeMember): OfficeMember | undefined => {
+    const pKey = m.parentPaneKey
+    if (!pKey) return undefined
+    const byPane = memberByPaneKey.get(pKey)
+    if (byPane && byPane.id !== m.id) return byPane
+    const byTerm = memberByTerminal.get(pKey)
+    if (byTerm && byTerm.id !== m.id) return byTerm
+    const sessMatch = pKey.match(/^structured-agent-session-([^:]+)/)
+    if (sessMatch?.[1]) {
+      const byOrcaSess = memberByOrcaSession.get(sessMatch[1])
+      if (byOrcaSess && byOrcaSess.id !== m.id) return byOrcaSess
+      const bySess = memberBySession.get(sessMatch[1])
+      if (bySess && bySess.id !== m.id) return bySess
+    }
+    return undefined
+  }
+  for (const m of members) {
+    if (!m.parentPaneKey) continue
+    let cur: OfficeMember | undefined = findDirectParent(m)
+    const visited = new Set<string>([m.id])
+    let rootParent: OfficeMember | undefined = cur
+    while (cur && !visited.has(cur.id)) {
+      visited.add(cur.id)
+      rootParent = cur
+      cur = findDirectParent(cur)
+    }
+    if (rootParent) {
+      m.parentId = rootParent.id
+    }
+  }
+
+  // Sort: needs-you > error > working > done > idle, then by recent activity
+  const priority: Record<OfficeState, number> = {
+    'needs-you': 0,
+    error: 1,
+    working: 2,
+    done: 3,
+    idle: 4
+  }
+  members.sort((a, b) => {
+    const pa = priority[a.state]
+    const pb = priority[b.state]
+    if (pa !== pb) return pa - pb
+    return (b.sinceAt ?? 0) - (a.sinceAt ?? 0)
+  })
+
+  const counts = {
+    all: members.length,
+    working: members.filter((m) => m.state === 'working').length,
+    needsYou: members.filter((m) => m.state === 'needs-you').length,
+    done: members.filter((m) => m.state === 'done').length,
+    error: members.filter((m) => m.state === 'error').length,
+    idle: members.filter((m) => m.state === 'idle').length
+  }
+
+  return {
+    members,
+    focusedWorkspaceId,
+    updatedAt: now,
+    counts
+  }
+}
+
+export default function activate(orca: OrcaWorkerApi): void {
+  orca.log('像素小办公室 worker 已启动')
+
+  let pushTimer: ReturnType<typeof setTimeout> | null = null
+  const schedulePush = () => {
+    if (pushTimer) return
+    pushTimer = setTimeout(async () => {
+      pushTimer = null
+      try {
+        const snapshot = await buildSnapshot(orca)
+        orca.panels.post('office.snapshot', snapshot as unknown as Record<string, never>)
+      } catch (err) {
+        orca.log(`推送快照失败: ${String(err)}`)
+      }
+    }, 250)
+  }
+
+  orca.panels.handle('office.getSnapshot', async () => {
+    return (await buildSnapshot(orca)) as unknown as Record<string, never>
+  })
+
+  orca.panels.handle('office.focus', async (input) => {
+    const req = (input ?? {}) as { workspaceId?: string; terminalId?: string | null }
+    if (req.terminalId && orca.host.has('terminal.focus')) {
+      try {
+        const res = await orca.host.call('terminal.focus', { terminalId: req.terminalId })
+        if (res.focused) return { ok: true, mode: 'terminal' }
+      } catch {
+        // fallback to workspace.open
+      }
+    }
+    if (req.workspaceId && orca.host.has('workspace.open')) {
+      await orca.host.call('workspace.open', { workspaceId: req.workspaceId })
+      return { ok: true, mode: 'workspace' }
+    }
+    return { ok: false, mode: 'none' }
+  })
+
+  orca.events.on('agent.status.changed', (ev) => {
+    if (ev.terminalId && ev.mainAgent?.outcome) {
+      recentOutcomes.set(ev.terminalId, {
+        outcome: ev.mainAgent.outcome,
+        at: Date.now()
+      })
+    }
+    schedulePush()
+  })
+
+  orca.events.on('workspace.created', () => schedulePush())
+  orca.events.on('workspace.removed', () => schedulePush())
+  orca.events.on('workspace.changed', () => schedulePush())
+}

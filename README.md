@@ -1,0 +1,80 @@
+# 像素小办公室（Pixel Office）
+
+像素小办公室是 Orca 插件，用等距像素场景展示 Orca 工作区和 Agent 的状态。它从 Orca 主机读取工作区、Agent 和会话信息，并通过本机 Orca CLI 补充 worker 的任务标题；面板可以筛选状态、查看详情、聚焦终端或打开工作区。
+
+![像素小办公室预览](preview.png)
+
+上图为插件面板预览。
+
+## 安装已发布版本
+
+在 Orca 的插件设置中选择从 Git URL 安装，输入：
+
+```text
+https://github.com/wallowbear/orca-pixel-office#v0.2.0
+```
+
+或使用 CLI：
+
+```bash
+orca plugin install wallowbear/orca-pixel-office@v0.2.0
+```
+
+按 Orca 提示检查并批准权限后启用插件，公开安装的插件标识为 `wallowbear.pixel-office`。
+
+## 功能
+
+- 在 Canvas 像素办公室中显示工作区和 Agent，并按状态区分角色和动画。
+- 按全部、忙碌、等你、待命筛选；状态也包括刚完成和异常。
+- 选择角色查看状态、工作区、分支和任务标题，并聚焦对应终端或打开工作区。
+- 可解锁调整角色、平台和标牌的位置及平台尺寸；主题可跟随 Orca 或手动切换。
+- 监听 Agent 状态和工作区变更事件，更新面板快照。
+
+## 开发与安装
+
+在仓库根目录运行以下命令。路径使用当前目录，因此无需写入本机绝对路径：
+
+```bash
+# 校验插件
+orca plugin validate .
+
+# 生成与本机 Orca 匹配的类型并检查 TypeScript
+orca plugin types .
+npm ci
+npm run typecheck
+
+# 检查后移除开发依赖；Orca 文件夹检查会扫描 node_modules 的符号链接
+rm -rf node_modules
+
+# 开发模式加载（首次加载按 Orca 提示确认权限）
+orca plugin dev load .
+
+# 在 Orca 中打开面板
+orca plugin open local.pixel-office
+```
+
+插件要求 Orca `>=1.4.248`。开发过程中修改文件后，按 Orca 的开发插件流程重新加载以查看更新。
+
+## 权限与隐私
+
+插件使用 `trusted-worker` 执行配置，在本机独立 Node.js 进程中以当前用户权限运行，并声明以下 Orca 能力：
+
+- `workspace:read`：读取工作区列表与当前工作区上下文。
+- `agent:read`：读取各工作区 Agent 和会话标题，用于显示状态与详情。
+- `workspace:write`：用户选择角色后，聚焦其终端或打开对应工作区。
+
+worker 还会在本机调用 `orca worktree ps --since 7d --json` 补充 Agent 任务标题与父子关系。插件界面将布局和角色位置保存在浏览器 `localStorage` 中。仓库未配置网络上传逻辑；工作区、Agent 和会话数据用于本机面板展示与交互。
+
+## 上架信息
+
+- 版本：`0.2.0`
+- GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
+- Git 版本标签：`v0.2.0`，对应清单中的版本。后续更新需修改版本并发布新标签。
+
+代码推送到公开 GitHub 仓库、添加 `orca-plugin` Topic 并推送版本标签后，Orca 社区目录会自动检查收录。参见 [官方发布说明](https://orca.dev/docs/plugins/publish)。公开安装时插件标识为 `<GitHub仓库所有者>.pixel-office`，`local.pixel-office` 仅用于本地文件夹加载。
+
+旧开发版使用 `local.orca-pixel-office`，本版已移除官方保留的 `orca-` 前缀。若旧版仍在运行，请在 Orca 插件设置中停用旧开发副本后加载新版。
+
+## License
+
+本项目采用 MIT License，详见 [LICENSE](LICENSE)。

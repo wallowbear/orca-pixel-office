@@ -1,0 +1,3462 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>像素小办公室 2.5D</title>
+    <style>
+      :root {
+        /* Cozy Night (default dark) */
+        --bg: #171b24;
+        --fg: #e2e6ee;
+        --muted: #8b95a6;
+        --card: #1d222e;
+        --border: rgba(255, 255, 255, 0.08);
+        --accent: #6e92b8;
+        --working: #34d399;
+        --needs-you: #f59e0b;
+        --done: #38bdf8;
+        --error: #f87171;
+        --idle: #737e91;
+        --stage-bg: radial-gradient(circle at 50% 35%, #202634 0%, #141821 100%);
+        --cam-bg: rgba(25, 30, 41, 0.84);
+      }
+
+      html.theme-warm {
+        /* Warm Studio (light) */
+        --bg: #f5f1ea;
+        --fg: #3b3732;
+        --muted: #857d73;
+        --card: #faf7f2;
+        --border: rgba(88, 76, 62, 0.12);
+        --accent: #6c889e;
+        --working: #10b981;
+        --needs-you: #d97706;
+        --done: #0ea5e9;
+        --error: #ef4444;
+        --idle: #9a948c;
+        --stage-bg: radial-gradient(circle at 50% 35%, #f7f3ec 0%, #eae3d8 100%);
+        --cam-bg: rgba(250, 247, 242, 0.88);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'PingFang SC',
+          'Microsoft YaHei', monospace;
+        font-size: 12px;
+        user-select: none;
+      }
+
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        width: 100%;
+      }
+
+      /* Top bar */
+      .topbar {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+        background: var(--card);
+        flex-shrink: 0;
+        z-index: 10;
+      }
+
+      .topbar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 700;
+        font-size: 13px;
+        letter-spacing: 0.3px;
+      }
+
+      .tag-25d {
+        font-size: 9px;
+        padding: 1px 4px;
+        border-radius: 3px;
+        background: rgba(110, 146, 184, 0.16);
+        color: var(--accent);
+        border: 1px solid rgba(110, 146, 184, 0.3);
+        font-weight: 700;
+      }
+
+      .live-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 1px;
+        background: var(--working);
+        box-shadow: 0 0 6px var(--working);
+        animation: pulse 2.2s infinite;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.45;
+        }
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .updated-at {
+        font-size: 10px;
+        color: var(--muted);
+      }
+
+      .icon-btn {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--fg);
+        border-radius: 4px;
+        padding: 2px 7px;
+        font-size: 11px;
+        cursor: pointer;
+        font-family: inherit;
+        transition: border-color 0.12s, color 0.12s;
+      }
+
+      .icon-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .filter-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--muted);
+        font-size: 11px;
+        font-family: inherit;
+        cursor: pointer;
+        transition: background 0.12s, color 0.12s, border-color 0.12s;
+      }
+
+      .filter-btn:hover {
+        color: var(--fg);
+        border-color: var(--muted);
+      }
+
+      .filter-btn.active {
+        background: rgba(110, 146, 184, 0.15);
+        border-color: var(--accent);
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 1px;
+        display: inline-block;
+      }
+      .dot.working {
+        background: var(--working);
+      }
+      .dot.needs-you {
+        background: var(--needs-you);
+      }
+      .dot.done {
+        background: var(--done);
+      }
+      .dot.error {
+        background: var(--error);
+      }
+      .dot.idle {
+        background: var(--idle);
+      }
+
+      /* Canvas viewport */
+      .stage-wrap {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+        background: var(--stage-bg);
+      }
+
+      canvas#office {
+        width: 100%;
+        height: 100%;
+        display: block;
+        cursor: grab;
+      }
+
+      canvas#office.dragging {
+        cursor: grabbing;
+      }
+
+      canvas#office.pointing {
+        cursor: pointer;
+      }
+
+      canvas#office.resize-gx {
+        cursor: nwse-resize;
+      }
+
+      canvas#office.resize-gy {
+        cursor: nesw-resize;
+      }
+
+      /* Floating camera controls */
+      .cam-controls {
+        position: absolute;
+        right: 10px;
+        bottom: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        z-index: 5;
+      }
+
+      .cam-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 5px;
+        border: 1px solid var(--border);
+        background: var(--cam-bg);
+        color: var(--fg);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(4px);
+      }
+
+      .cam-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      /* Top-right minimap */
+      .minimap-wrap {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 156px;
+        height: 118px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--cam-bg);
+        backdrop-filter: blur(6px);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+        overflow: hidden;
+        z-index: 6;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .minimap-wrap:hover {
+        border-color: var(--accent);
+      }
+
+      canvas#minimapCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* Detail drawer */
+      .detail-card {
+        flex-shrink: 0;
+        border-top: 1px solid var(--border);
+        background: var(--card);
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 10;
+      }
+
+      .detail-card.hidden {
+        display: none;
+      }
+
+      .detail-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .detail-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .detail-name {
+        font-weight: 700;
+        font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .badge {
+        font-size: 10px;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+      .badge.working {
+        background: rgba(16, 185, 129, 0.16);
+        color: var(--working);
+      }
+      .badge.needs-you {
+        background: rgba(245, 158, 11, 0.18);
+        color: var(--needs-you);
+      }
+      .badge.done {
+        background: rgba(56, 189, 248, 0.16);
+        color: var(--done);
+      }
+      .badge.error {
+        background: rgba(248, 113, 113, 0.18);
+        color: var(--error);
+      }
+      .badge.idle {
+        background: rgba(148, 163, 184, 0.16);
+        color: var(--idle);
+      }
+
+      .detail-task {
+        font-size: 12px;
+        color: var(--fg);
+        line-height: 1.4;
+        background: rgba(128, 128, 128, 0.08);
+        padding: 6px 8px;
+        border-radius: 4px;
+        border-left: 3px solid var(--accent);
+      }
+
+      .detail-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .detail-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .primary-btn {
+        flex: 1;
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        border-radius: 4px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      .primary-btn:hover {
+        filter: brightness(1.08);
+      }
+
+      .hint-bar {
+        flex-shrink: 0;
+        padding: 6px 10px;
+        border-top: 1px solid var(--border);
+        background: var(--card);
+        color: var(--muted);
+        font-size: 11px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .icon-btn.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: rgba(16, 185, 129, 0.12);
+      }
+
+      canvas.can-grab {
+        cursor: grab;
+      }
+
+      .error-banner {
+        padding: 8px 10px;
+        background: rgba(239, 68, 68, 0.14);
+        color: var(--error);
+        font-size: 11px;
+        border-bottom: 1px solid rgba(239, 68, 68, 0.25);
+        display: none;
+      }
+
+      /* Confirm modal */
+      .confirm-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(10, 13, 19, 0.56);
+        backdrop-filter: blur(3px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s ease;
+      }
+
+      html.theme-warm .confirm-overlay {
+        background: rgba(45, 38, 30, 0.34);
+      }
+
+      .confirm-overlay.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .confirm-dialog {
+        width: 100%;
+        max-width: 288px;
+        background: var(--card);
+        color: var(--fg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px 16px 12px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+        transform: translateY(4px) scale(0.98);
+        transition: transform 0.15s ease;
+      }
+
+      html.theme-warm .confirm-dialog {
+        box-shadow: 0 10px 28px rgba(59, 55, 50, 0.16);
+      }
+
+      .confirm-overlay.open .confirm-dialog {
+        transform: translateY(0) scale(1);
+      }
+
+      .confirm-title {
+        font-size: 13px;
+        font-weight: 700;
+        margin-bottom: 6px;
+        letter-spacing: 0.2px;
+      }
+
+      .confirm-message {
+        font-size: 12px;
+        line-height: 1.55;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+
+      .confirm-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+
+      .confirm-btn {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--fg);
+        font-family: inherit;
+        font-size: 12px;
+        padding: 5px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+      }
+
+      .confirm-btn:hover {
+        background: rgba(128, 128, 128, 0.12);
+      }
+
+      .confirm-btn.danger {
+        border-color: rgba(239, 68, 68, 0.4);
+        background: rgba(239, 68, 68, 0.15);
+        color: var(--error);
+        font-weight: 600;
+      }
+
+      .confirm-btn.danger:hover {
+        background: rgba(239, 68, 68, 0.24);
+        border-color: rgba(239, 68, 68, 0.6);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <div class="topbar">
+        <div class="topbar-row">
+          <div class="brand">
+            <span class="live-dot" id="liveDot"></span>
+            <span>像素小办公室</span>
+            <span class="tag-25d">2.5D</span>
+          </div>
+          <div class="actions">
+            <span class="updated-at" id="updatedAt">加载中...</span>
+            <button class="icon-btn" id="lockLayoutBtn" title="锁定/解锁自由拖动大板块">
+              🔒
+            </button>
+            <button
+              class="icon-btn"
+              id="resetLayoutBtn"
+              title="按防遮挡间距整理排列小人与立牌（保留大板块位置与尺寸）"
+            >
+              ↺
+            </button>
+            <button class="icon-btn" id="themeToggleBtn" title="切换主题（暖木白天 / 深夜工作室）">
+              ☀ 暖木
+            </button>
+            <button class="icon-btn" id="refreshBtn" title="立即刷新">↻ 刷新</button>
+          </div>
+        </div>
+        <div class="filters" id="filters">
+          <button class="filter-btn active" data-filter="all">
+            全部 <span id="cnt-all">0</span>
+          </button>
+          <button class="filter-btn" data-filter="working">
+            <span class="dot working"></span>忙碌 <span id="cnt-working">0</span>
+          </button>
+          <button class="filter-btn" data-filter="needs-you">
+            <span class="dot needs-you"></span>等你 <span id="cnt-needs-you">0</span>
+          </button>
+          <button class="filter-btn" data-filter="idle">
+            <span class="dot idle"></span>待命 <span id="cnt-idle">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="error-banner" id="errorBanner"></div>
+
+      <div class="stage-wrap" id="stageWrap">
+        <canvas id="office"></canvas>
+        <div class="minimap-wrap" id="minimapWrap" title="点击或拖拽缩略地图快速定位">
+          <canvas id="minimapCanvas"></canvas>
+        </div>
+        <div class="cam-controls">
+          <button class="cam-btn" id="zoomInBtn" title="放大">+</button>
+          <button class="cam-btn" id="zoomOutBtn" title="缩小">−</button>
+          <button class="cam-btn" id="resetCamBtn" title="自适应居中">⌂</button>
+        </div>
+      </div>
+
+      <div class="detail-card hidden" id="detailCard">
+        <div class="detail-header">
+          <div class="detail-title-wrap">
+            <span class="detail-name" id="detailName">-</span>
+            <span class="badge idle" id="detailBadge">待命</span>
+          </div>
+          <button class="icon-btn" id="closeDetailBtn">✕</button>
+        </div>
+        <div class="detail-task" id="detailTask">-</div>
+        <div class="detail-meta" id="detailMeta"></div>
+        <div class="detail-actions">
+          <button class="primary-btn" id="focusBtn">⚡ 聚焦 / 跳转会话</button>
+        </div>
+      </div>
+
+      <div class="hint-bar" id="hintBar">
+        <span>拖拽平移 · 滚轮缩放 · 点击小人跳转会话</span>
+        <span id="statusSummary">0 位成员</span>
+      </div>
+    </div>
+
+    <div
+      class="confirm-overlay"
+      id="resetConfirmOverlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="resetConfirmTitle"
+      aria-hidden="true"
+    >
+      <div class="confirm-dialog">
+        <div class="confirm-title" id="resetConfirmTitle">整理排列小人与立牌</div>
+        <div class="confirm-message">
+          确定要按互不遮挡的间距重新排列小人与立牌吗？（会保留大板块的位置与尺寸）
+        </div>
+        <div class="confirm-actions">
+          <button type="button" class="confirm-btn" id="resetCancelBtn">取消</button>
+          <button type="button" class="confirm-btn danger" id="resetConfirmBtn">确认重排</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      ;(function () {
+        const canvas = document.getElementById('office')
+        const ctx = canvas.getContext('2d')
+        const stageWrap = document.getElementById('stageWrap')
+        const errorBanner = document.getElementById('errorBanner')
+        const updatedAtEl = document.getElementById('updatedAt')
+        const statusSummaryEl = document.getElementById('statusSummary')
+        const detailCard = document.getElementById('detailCard')
+        const hintBar = document.getElementById('hintBar')
+        const detailName = document.getElementById('detailName')
+        const detailBadge = document.getElementById('detailBadge')
+        const detailTask = document.getElementById('detailTask')
+        const detailMeta = document.getElementById('detailMeta')
+        const focusBtn = document.getElementById('focusBtn')
+        const closeDetailBtn = document.getElementById('closeDetailBtn')
+        const refreshBtn = document.getElementById('refreshBtn')
+        const themeToggleBtn = document.getElementById('themeToggleBtn')
+        const zoomInBtn = document.getElementById('zoomInBtn')
+        const zoomOutBtn = document.getElementById('zoomOutBtn')
+        const resetCamBtn = document.getElementById('resetCamBtn')
+        const minimapWrap = document.getElementById('minimapWrap')
+        const minimapCanvas = document.getElementById('minimapCanvas')
+        const mctx = minimapCanvas.getContext('2d')
+        let minimapTransform = null
+        let minimapDragging = false
+
+        // Isometric tile half-dimensions (2:1 pixel art projection)
+        const TW = 22
+        const TH = 11
+
+        const STATE_LABELS = {
+          working: '忙碌中',
+          'needs-you': '等你确认',
+          done: '刚完工',
+          error: '异常/卡住',
+          idle: '待命中'
+        }
+
+        // ---- Restrained Theme Palettes (Warm Studio & Cozy Night) ----
+        const THEMES = {
+          warm: {
+            name: '暖木白天',
+            btnLabel: '☾ 深夜',
+            slabL: '#cbc2b4',
+            slabR: '#b8ae9e',
+            floorA: '#e8dfd1',
+            floorB: '#e3d9c9',
+            floorStroke: 'rgba(110, 96, 78, 0.05)',
+            loungeA: '#e1dbd0',
+            loungeB: '#dad3c7',
+            dividerLine: 'rgba(130, 118, 102, 0.28)',
+            // Zone carpets (low saturation, subtle contrast)
+            botsCarpetFill: 'rgba(143, 166, 154, 0.24)',
+            botsCarpetStroke: 'rgba(110, 138, 124, 0.42)',
+            projCarpetFill: 'rgba(182, 169, 150, 0.22)',
+            projCarpetStroke: 'rgba(148, 135, 116, 0.36)',
+            // Walls (soft warm ivory/cream)
+            wallTop: '#ded7cb',
+            wallLeftOuter: '#cec6b8',
+            wallLeftInner: '#f0ebe2',
+            wallRightInner: '#f5f1e8',
+            wallRightOuter: '#cec6b8',
+            wallStroke: 'rgba(110, 98, 82, 0.14)',
+            baseboard: '#c7bfb1',
+            // Windows
+            winFrame: '#c4bbb0',
+            winGlass: '#d5e4ee',
+            winCloud: 'rgba(255, 255, 255, 0.72)',
+            // Wall decor (muted)
+            wbFrame: '#b5ada1',
+            wbBoard: '#faf8f4',
+            wbNotes: ['#e3d4a8', '#d9c2b8', '#bed1db', '#c3d4c5'],
+            artFrame: '#a39382',
+            artBg: '#dce3e8',
+            artMtn1: '#9eb3bd',
+            artMtn2: '#8299a6',
+            artSun: '#e2c992',
+            // Partitions & Desks (grey-white workstations on warm wood)
+            partTop: '#e6e2da',
+            partL: '#d4cfc6',
+            partR: '#dedad1',
+            partGlass: 'rgba(190, 206, 216, 0.32)',
+            deskLegTop: '#c4bbb0',
+            deskLegL: '#b0a79c',
+            deskLegR: '#9e958a',
+            deskTop: '#f2eee7',
+            deskL: '#e0d9ce',
+            deskR: '#cfc7ba',
+            // Monitor & Chair
+            monStandTop: '#9c968d',
+            monStandL: '#857f77',
+            monStandR: '#6e6962',
+            monBodyTop: '#6b6761',
+            monBodyL: '#524f4a',
+            monBodyR: '#3e3c38',
+            screenOff: '#363b42',
+            kbTop: '#b5afa6',
+            kbL: '#99938a',
+            kbR: '#807a72',
+            chairTop: '#9c968d',
+            chairL: '#827c74',
+            chairR: '#6b665f',
+            // Plants & Lounge (low saturation)
+            potTop: '#bfa084',
+            potL: '#a6886d',
+            potR: '#8f735a',
+            leafTop: '#8aa38c',
+            leafL: '#728c74',
+            leafR: '#5d755f',
+            leafHi: '#9cb39e',
+            counterTop: '#c9b79f',
+            counterL: '#b09d84',
+            counterR: '#96846c',
+            sofaTop: '#9aa8b3',
+            sofaL: '#81909c',
+            sofaR: '#6d7c87',
+            sofaHi: '#adbac4',
+            // Nameplate & Zone Sign (unified frosted style)
+            plateBg: 'rgba(252, 249, 244, 0.88)',
+            plateBorder: 'rgba(120, 108, 92, 0.24)',
+            plateText: '#3f3a34',
+            plateSelBg: 'rgba(255, 253, 250, 0.96)',
+            plateSelBorder: '#6c889e',
+            signBg: 'rgba(250, 247, 242, 0.92)',
+            signBorder: 'rgba(120, 108, 92, 0.26)',
+            signText: '#4a433b',
+            signSub: '#857d73',
+            // Signpost (warm wood / brushed metal)
+            postBaseTop: '#b8aea0',
+            postBaseL: '#a19789',
+            postBaseR: '#8c8275',
+            postPoleL: '#9e9487',
+            postPoleR: '#7c7367',
+            signFace: '#faf6ef',
+            signTopHi: '#ffffff',
+            signSide: '#cfc6b8',
+            signShadow: 'rgba(72, 60, 44, 0.14)',
+            shadow: 'rgba(72, 60, 44, 0.16)',
+            ambientLamp: null
+          },
+          night: {
+            name: '深夜工作室',
+            btnLabel: '☀ 暖木',
+            slabL: '#1b202b',
+            slabR: '#131720',
+            floorA: '#222836',
+            floorB: '#1f2532',
+            floorStroke: 'rgba(255, 255, 255, 0.03)',
+            loungeA: '#1d2330',
+            loungeB: '#1a202c',
+            dividerLine: 'rgba(148, 163, 184, 0.16)',
+            // Zone carpets
+            botsCarpetFill: 'rgba(94, 134, 122, 0.16)',
+            botsCarpetStroke: 'rgba(110, 158, 142, 0.34)',
+            projCarpetFill: 'rgba(112, 130, 158, 0.14)',
+            projCarpetStroke: 'rgba(132, 150, 178, 0.28)',
+            // Walls (deep slate blue-grey)
+            wallTop: '#2e3546',
+            wallLeftOuter: '#1c212c',
+            wallLeftInner: '#252c3b',
+            wallRightInner: '#2a3142',
+            wallRightOuter: '#1c212c',
+            wallStroke: 'rgba(0, 0, 0, 0.28)',
+            baseboard: '#181d27',
+            // Windows
+            winFrame: '#3a4357',
+            winGlass: '#141c2e',
+            winStar: '#e6d39c',
+            // Wall decor
+            wbFrame: '#3d4659',
+            wbBoard: '#30384a',
+            wbNotes: ['#7a7052', '#735a63', '#526b7a', '#557061'],
+            artFrame: '#4a3d33',
+            artBg: '#1b2230',
+            artMtn1: '#35455c',
+            artMtn2: '#28364a',
+            artSun: '#c4a86c',
+            // Partitions & Desks (soft dark wood)
+            partTop: '#384154',
+            partL: '#2a3140',
+            partR: '#31394a',
+            partGlass: 'rgba(148, 178, 206, 0.16)',
+            deskLegTop: '#4a3c32',
+            deskLegL: '#382d25',
+            deskLegR: '#2b221c',
+            deskTop: '#59483b',
+            deskL: '#47392f',
+            deskR: '#382d25',
+            // Monitor & Chair
+            monStandTop: '#3f4859',
+            monStandL: '#2f3645',
+            monStandR: '#232833',
+            monBodyTop: '#313847',
+            monBodyL: '#232833',
+            monBodyR: '#191d26',
+            screenOff: '#161b24',
+            kbTop: '#465063',
+            kbL: '#323a4a',
+            kbR: '#252b38',
+            chairTop: '#3d4557',
+            chairL: '#2f3645',
+            chairR: '#242936',
+            // Plants & Lounge
+            potTop: '#7a604b',
+            potL: '#634d3c',
+            potR: '#4f3d2f',
+            leafTop: '#547059',
+            leafL: '#435c47',
+            leafR: '#344a38',
+            leafHi: '#648269',
+            counterTop: '#59483b',
+            counterL: '#45372d',
+            counterR: '#362b23',
+            sofaTop: '#465369',
+            sofaL: '#384357',
+            sofaR: '#2c3545',
+            sofaHi: '#55647d',
+            // Nameplate & Zone Sign
+            plateBg: 'rgba(24, 29, 40, 0.86)',
+            plateBorder: 'rgba(148, 163, 184, 0.22)',
+            plateText: '#dce2ec',
+            plateSelBg: 'rgba(32, 40, 56, 0.95)',
+            plateSelBorder: '#6e92b8',
+            signBg: 'rgba(24, 29, 40, 0.9)',
+            signBorder: 'rgba(148, 163, 184, 0.24)',
+            signText: '#d8dfe9',
+            signSub: '#8b95a6',
+            // Signpost (slate studio metal)
+            postBaseTop: '#475166',
+            postBaseL: '#363e50',
+            postBaseR: '#282e3d',
+            postPoleL: '#56627a',
+            postPoleR: '#363f52',
+            signFace: '#232a3a',
+            signTopHi: '#343e54',
+            signSide: '#151a24',
+            signShadow: 'rgba(0, 0, 0, 0.36)',
+            shadow: 'rgba(0, 0, 0, 0.34)',
+            ambientLamp: 'rgba(245, 200, 120, 0.08)'
+          }
+        }
+
+        // 12 Vibrant, High-Contrast Distinct Shirt Colors
+        const SHIRT_PALETTE = [
+          '#ff4d6d', // 鲜莓红
+          '#2563eb', // 亮宝蓝
+          '#10b981', // 翠绿
+          '#f59e0b', // 亮琥珀黄
+          '#8b5cf6', // 鲜紫罗兰
+          '#06b6d4', // 亮青蓝
+          '#f97316', // 活力橙
+          '#ec4899', // 亮玫红
+          '#84cc16', // 鲜嫩绿
+          '#6366f1', // 靛蓝
+          '#ef4444', // 亮朱红
+          '#14b8a6'  // 孔雀绿
+        ]
+        const HAIR_PALETTE = ['#1e1b18', '#5c3317', '#b45309', '#1e3a5f', '#4c1d95', '#7c2d12']
+        const SKIN_PALETTE = ['#fde2c8', '#f5cfa8', '#e6b88a', '#d19a6a']
+
+        // Status signal colors (the ONLY high-clarity focal accents)
+        const STATUS_COLORS = {
+          working: { main: '#34d399', dark: '#065f46', glow: 'rgba(52, 211, 153, 0.24)', light: '#a7f3d0' },
+          'needs-you': { main: '#f59e0b', dark: '#78350f', glow: 'rgba(245, 158, 11, 0.24)', light: '#fde68a' },
+          error: { main: '#f87171', dark: '#7f1d1d', glow: 'rgba(248, 113, 113, 0.24)', light: '#fecaca' },
+          done: { main: '#38bdf8', dark: '#0c4a6e', glow: 'rgba(56, 189, 248, 0.2)', light: '#bae6fd' },
+          idle: { main: '#94a3b8', dark: '#334155', glow: null, light: '#cbd5e1' }
+        }
+
+        // Theme management (defaults to Orca's light/dark theme, user can toggle)
+        let userThemeOverride = null
+        let currentThemeKey = 'night'
+
+        function detectHostTheme() {
+          if (document.documentElement.classList.contains('light')) return 'warm'
+          if (
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: light)').matches &&
+            !document.documentElement.classList.contains('dark')
+          ) {
+            return 'warm'
+          }
+          return 'night'
+        }
+
+        function applyTheme(key) {
+          currentThemeKey = key === 'warm' ? 'warm' : 'night'
+          document.documentElement.classList.toggle('theme-warm', currentThemeKey === 'warm')
+          document.documentElement.classList.toggle('theme-night', currentThemeKey === 'night')
+          themeToggleBtn.textContent = THEMES[currentThemeKey].btnLabel
+        }
+
+        applyTheme(detectHostTheme())
+
+        // Follow Orca theme changes automatically unless user manually toggled
+        const themeObserver = new MutationObserver(() => {
+          if (!userThemeOverride) {
+            applyTheme(detectHostTheme())
+          }
+        })
+        themeObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['class']
+        })
+
+        themeToggleBtn.addEventListener('click', () => {
+          userThemeOverride = currentThemeKey === 'warm' ? 'night' : 'warm'
+          applyTheme(userThemeOverride)
+        })
+
+        let snapshot = {
+          members: [],
+          focusedWorkspaceId: null,
+          updatedAt: Date.now(),
+          counts: { all: 0, working: 0, needsYou: 0, done: 0, error: 0, idle: 0 }
+        }
+        let activeFilter = 'all'
+        let selectedId = null
+        let hoveredId = null
+        let hitBoxes = []
+        let characterHeadPos = new Map()
+        let tick = 0
+
+        const lockLayoutBtn = document.getElementById('lockLayoutBtn')
+        const resetLayoutBtn = document.getElementById('resetLayoutBtn')
+        const PLATFORM_OFFSETS_KEY = 'orca-pixel-office.platformOffsets.v1'
+        const PLATFORM_SIZES_KEY = 'orca-pixel-office.platformSizes.v1'
+        const MEMBER_OFFSETS_KEY = 'orca-pixel-office.memberOffsets.v1'
+        const SIGNPOST_OFFSETS_KEY = 'orca-pixel-office.signpostOffsets.v1'
+        const ROOM_PAD = 0.78
+        let layoutUnlocked = false
+        let platformOffsets = {}
+        try {
+          const saved = localStorage.getItem(PLATFORM_OFFSETS_KEY)
+          if (saved) platformOffsets = JSON.parse(saved) || {}
+        } catch {
+          platformOffsets = {}
+        }
+        let platformSizes = {}
+        try {
+          const savedSizes = localStorage.getItem(PLATFORM_SIZES_KEY)
+          if (savedSizes) platformSizes = JSON.parse(savedSizes) || {}
+        } catch {
+          platformSizes = {}
+        }
+        let memberOffsets = {}
+        try {
+          const savedMembers = localStorage.getItem(MEMBER_OFFSETS_KEY)
+          if (savedMembers) memberOffsets = JSON.parse(savedMembers) || {}
+        } catch {
+          memberOffsets = {}
+        }
+        let signpostOffsets = {}
+        try {
+          const savedSignposts = localStorage.getItem(SIGNPOST_OFFSETS_KEY)
+          if (savedSignposts) signpostOffsets = JSON.parse(savedSignposts) || {}
+        } catch {
+          signpostOffsets = {}
+        }
+        let lastPlatforms = []
+        let lastPlacedZones = []
+        let resizeHandles = []
+        let signpostHitBoxes = []
+        let hoveredResizeHandle = null
+        let hoveredRoomId = null
+        let hoveredSignpostRoomId = null
+
+        function savePlatformOffsets() {
+          try {
+            localStorage.setItem(PLATFORM_OFFSETS_KEY, JSON.stringify(platformOffsets))
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        function savePlatformSizes() {
+          try {
+            localStorage.setItem(PLATFORM_SIZES_KEY, JSON.stringify(platformSizes))
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        function saveMemberOffsets() {
+          try {
+            localStorage.setItem(MEMBER_OFFSETS_KEY, JSON.stringify(memberOffsets))
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        function saveSignpostOffsets() {
+          try {
+            localStorage.setItem(SIGNPOST_OFFSETS_KEY, JSON.stringify(signpostOffsets))
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        function updateLockButton() {
+          lockLayoutBtn.textContent = layoutUnlocked ? '🔓' : '🔒'
+          lockLayoutBtn.title = layoutUnlocked
+            ? '已解锁：可拖动小人、立牌、范围框、大板块及调宽高（点击锁定）'
+            : '已锁定：点击解锁自由拖动小人、立牌、范围框与大板块'
+          lockLayoutBtn.classList.toggle('active', layoutUnlocked)
+          if (!layoutUnlocked) {
+            hoveredResizeHandle = null
+            hoveredRoomId = null
+            hoveredSignpostRoomId = null
+            canvas.classList.remove('can-grab', 'resize-gx', 'resize-gy')
+          }
+        }
+        updateLockButton()
+
+        lockLayoutBtn.addEventListener('click', () => {
+          layoutUnlocked = !layoutUnlocked
+          updateLockButton()
+        })
+
+        const resetConfirmOverlay = document.getElementById('resetConfirmOverlay')
+        const resetCancelBtn = document.getElementById('resetCancelBtn')
+        const resetConfirmBtn = document.getElementById('resetConfirmBtn')
+
+        function openResetConfirm() {
+          resetConfirmOverlay.classList.add('open')
+          resetConfirmOverlay.setAttribute('aria-hidden', 'false')
+          resetCancelBtn.focus()
+        }
+
+        function closeResetConfirm() {
+          resetConfirmOverlay.classList.remove('open')
+          resetConfirmOverlay.setAttribute('aria-hidden', 'true')
+        }
+
+        function performResetLayout() {
+          const layout =
+            lastPlatforms.length > 0 ? { platforms: lastPlatforms } : buildZones(getFilteredMembers())
+          const platforms = (layout && layout.platforms) || []
+          const COL_STEP = 2.65
+          const ROW_STEP = 2.65
+          const ROOM_GAP = 1.35
+          const round2 = (v) => Math.round(v * 100) / 100
+
+          for (const p of platforms) {
+            const rooms = (p.rooms || []).filter((r) => r.placedMembers && r.placedMembers.length > 0)
+            if (rooms.length === 0) continue
+
+            const minRoomX = p.gx + 0.55
+            const minRoomY = p.gy + 1.05
+            const maxRight = p.gx + p.gw - 0.45
+            const maxBottom = p.gy + p.gh - 0.6
+
+            const boxes = rooms.map((r) => {
+              const count = r.placedMembers.length
+              const cols = count <= 1 ? 1 : count <= 4 ? 2 : Math.min(3, Math.ceil(Math.sqrt(count)))
+              const rows = Math.ceil(count / cols)
+              const w = (cols - 1) * COL_STEP + ROOM_PAD * 2
+              const h = (rows - 1) * ROW_STEP + ROOM_PAD * 2
+              const cx = r.gx + r.gw / 2
+              const cy = r.gy + r.gh / 2
+              let x = cx - w / 2
+              let y = cy - h / 2
+              if (x + w > maxRight) x = maxRight - w
+              if (y + h > maxBottom) y = maxBottom - h
+              x = Math.max(minRoomX, x)
+              y = Math.max(minRoomY, y)
+              return { room: r, cols, rows, x, y, w, h }
+            })
+
+            // Iteratively separate overlapping rooms along minimal-displacement axis to preserve relative layout
+            for (let iter = 0; iter < 40; iter++) {
+              let moved = false
+              for (let i = 0; i < boxes.length; i++) {
+                for (let j = i + 1; j < boxes.length; j++) {
+                  const a = boxes[i]
+                  const b = boxes[j]
+                  const overlapX = Math.min(a.x + a.w, b.x + b.w) + ROOM_GAP - Math.max(a.x, b.x)
+                  const overlapY = Math.min(a.y + a.h, b.y + b.h) + ROOM_GAP - Math.max(a.y, b.y)
+                  if (overlapX > 0.01 && overlapY > 0.01) {
+                    moved = true
+                    const acx = a.x + a.w / 2
+                    const bcx = b.x + b.w / 2
+                    const acy = a.y + a.h / 2
+                    const bcy = b.y + b.h / 2
+                    if (overlapX <= overlapY) {
+                      const push = overlapX / 2 + 0.02
+                      const left = acx <= bcx ? a : b
+                      const right = acx <= bcx ? b : a
+                      const prevLeftX = left.x
+                      left.x = Math.max(minRoomX, left.x - push)
+                      const actualLeftShift = prevLeftX - left.x
+                      right.x += push * 2 - actualLeftShift
+                    } else {
+                      const push = overlapY / 2 + 0.02
+                      const top = acy <= bcy ? a : b
+                      const bottom = acy <= bcy ? b : a
+                      const prevTopY = top.y
+                      top.y = Math.max(minRoomY, top.y - push)
+                      const actualTopShift = prevTopY - top.y
+                      bottom.y += push * 2 - actualTopShift
+                    }
+                  }
+                }
+              }
+              if (!moved) break
+            }
+
+            // Place each room's members on the tidy non-overlapping grid
+            for (const box of boxes) {
+              box.room.placedMembers.forEach((pm, idx) => {
+                const col = idx % box.cols
+                const row = Math.floor(idx / box.cols)
+                const targetGx = box.x + ROOM_PAD + col * COL_STEP
+                const targetGy = box.y + ROOM_PAD + row * ROW_STEP
+                memberOffsets[pm.member.id] = {
+                  dgx: round2(targetGx - pm.baseGx),
+                  dgy: round2(targetGy - pm.baseGy)
+                }
+              })
+            }
+          }
+
+          // Reset all signposts to each room's top vertex corner
+          signpostOffsets = {}
+          saveMemberOffsets()
+          saveSignpostOffsets()
+
+          cam.userMoved = false
+          lastBoundsKey = ''
+        }
+
+        resetLayoutBtn.addEventListener('click', () => {
+          openResetConfirm()
+        })
+
+        resetCancelBtn.addEventListener('click', () => {
+          closeResetConfirm()
+        })
+
+        resetConfirmBtn.addEventListener('click', () => {
+          performResetLayout()
+          closeResetConfirm()
+        })
+
+        resetConfirmOverlay.addEventListener('click', (e) => {
+          if (e.target === resetConfirmOverlay) {
+            closeResetConfirm()
+          }
+        })
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && resetConfirmOverlay.classList.contains('open')) {
+            e.preventDefault()
+            closeResetConfirm()
+          }
+        })
+
+        // Camera state
+        const cam = {
+          x: 0,
+          y: 0,
+          zoom: 1,
+          userMoved: false
+        }
+        let camAnim = null
+        let prevWorkingIds = new Set()
+        let prevFocusedWorkspaceId = null
+        let pendingFocusMemberId = null
+        function cancelCamAnim() {
+          camAnim = null
+          pendingFocusMemberId = null
+        }
+        let dragState = {
+          active: false,
+          mode: 'camera',
+          platformId: null,
+          moved: false,
+          startX: 0,
+          startY: 0,
+          origCamX: 0,
+          origCamY: 0,
+          origDgx: 0,
+          origDgy: 0
+        }
+        let lastBoundsKey = ''
+
+        function iso(gx, gy, gz = 0) {
+          return {
+            x: (gx - gy) * TW,
+            y: (gx + gy) * TH - gz
+          }
+        }
+
+        function worldToGrid(wx, wy) {
+          return {
+            gx: (wx / TW + wy / TH) / 2,
+            gy: (wy / TH - wx / TW) / 2
+          }
+        }
+
+        function hashStr(str) {
+          let h = 2166136261
+          for (let i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i)
+            h = Math.imul(h, 16777619)
+          }
+          return Math.abs(h)
+        }
+
+        function isWorkerMember(member) {
+          if (!member) return false
+          if (typeof member.isSubagent === 'boolean') return member.isSubagent
+          if (typeof member.isWorker === 'boolean') return member.isWorker
+          const text = `${member.name || ''} ${member.workspaceName || ''} ${member.taskTitle || ''}`
+          if (/worker|subagent|helper|dispatch|child|跟班|子任务/i.test(text)) return true
+          if (member.isBot && member.name && member.project && member.name !== member.project) {
+            return true
+          }
+          return false
+        }
+
+        function getAvatarStyle(member) {
+          const ownSeed =
+            member.id ||
+            member.sessionId ||
+            member.terminalId ||
+            member.taskTitle ||
+            member.name ||
+            member.project ||
+            'default'
+          const seed = isWorkerMember(member) && member.parentId ? member.parentId : ownSeed
+          const h = hashStr(seed)
+          return {
+            shirt: SHIRT_PALETTE[h % SHIRT_PALETTE.length],
+            hair: HAIR_PALETTE[(h >> 4) % HAIR_PALETTE.length],
+            skin: SKIN_PALETTE[(h >> 8) % SKIN_PALETTE.length],
+            hairStyle: (h >> 12) % 4
+          }
+        }
+
+        function getMemberTaskText(member) {
+          if (!member) return ''
+          const normProj = (member.project || '').trim().toLowerCase()
+          const normWs = (member.workspaceName || '').trim().toLowerCase()
+          const isRedundant = (s) => {
+            const low = s.toLowerCase()
+            return (normProj && low === normProj) || (normWs && low === normWs)
+          }
+          const candidates = [
+            member.taskTitle,
+            typeof member.task === 'string' ? member.task : member.task?.title,
+            member.lastAsked,
+            member.summary,
+            member.title,
+            member.name
+          ]
+          for (const raw of candidates) {
+            const s = (raw || '').trim()
+            if (!s || isRedundant(s)) continue
+            return s
+          }
+          if (member.branch && !isRedundant(member.branch)) return member.branch
+          const stateLabel =
+            member.state === 'working'
+              ? '处理任务中'
+              : member.state === 'needs-you'
+                ? '等待确认'
+                : member.state === 'done'
+                  ? '暂无新任务'
+                  : member.state === 'error'
+                    ? '运行异常'
+                    : '空闲待命'
+          return stateLabel
+        }
+
+        function wrapBoardText(text, maxWidth, maxLines) {
+          const lines = []
+          let cur = ''
+          for (let i = 0; i < text.length; i++) {
+            const ch = text[i]
+            if (ch === '\n') {
+              if (cur) lines.push(cur)
+              cur = ''
+              if (lines.length >= maxLines) break
+              continue
+            }
+            const next = cur + ch
+            if (ctx.measureText(next).width > maxWidth && cur.length > 0) {
+              if (lines.length === maxLines - 1) {
+                let trimmed = cur
+                while (trimmed.length > 1 && ctx.measureText(trimmed + '…').width > maxWidth) {
+                  trimmed = trimmed.slice(0, -1)
+                }
+                lines.push(trimmed + '…')
+                return lines
+              }
+              lines.push(cur)
+              cur = ch
+            } else {
+              cur = next
+            }
+          }
+          if (cur && lines.length < maxLines) lines.push(cur)
+          return lines
+        }
+
+        function formatAgo(ts) {
+          if (!ts) return ''
+          const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
+          if (sec < 60) return `${sec}s 前`
+          const min = Math.floor(sec / 60)
+          if (min < 60) return `${min}m 前`
+          const hr = Math.floor(min / 60)
+          return `${hr}h 前`
+        }
+
+        function getFilteredMembers() {
+          const list = snapshot.members || []
+          if (activeFilter === 'all') return list
+          if (activeFilter === 'working') return list.filter((m) => m.state === 'working')
+          if (activeFilter === 'needs-you')
+            return list.filter((m) => m.state === 'needs-you' || m.state === 'error')
+          if (activeFilter === 'idle')
+            return list.filter((m) => m.state === 'idle' || m.state === 'done')
+          return list
+        }
+
+        // ---- Group Members into Two Independent Floor Districts (Bots + Projects) ----
+        function buildZones(members) {
+          const botMap = new Map()
+          const projectMap = new Map()
+
+          for (const m of members) {
+            const isBot =
+              Boolean(m.isBot) ||
+              (m.project && m.project.toLowerCase() === 'bots')
+            if (isBot) {
+              const botName = (
+                (m.project && m.project.toLowerCase() !== 'bots' ? m.project : '') ||
+                m.workspaceName ||
+                m.name ||
+                'Bot'
+              ).trim()
+              if (!botMap.has(botName)) botMap.set(botName, [])
+              botMap.get(botName).push(m)
+            } else {
+              const projName = (m.project || m.workspaceName || '其他项目').trim()
+              if (!projectMap.has(projName)) projectMap.set(projName, [])
+              projectMap.get(projName).push(m)
+            }
+          }
+
+          const sortEntries = (entries) =>
+            entries.sort((a, b) => a[0].localeCompare(b[0]))
+
+          const botRooms = sortEntries(Array.from(botMap.entries())).map(([botName, list]) => ({
+            id: `bot:${botName}`,
+            title: botName,
+            isBot: true,
+            members: list
+          }))
+
+          const projectRooms = sortEntries(Array.from(projectMap.entries())).map(
+            ([projName, list]) => ({
+              id: `proj:${projName}`,
+              title: projName,
+              isBot: false,
+              members: list
+            })
+          )
+
+          const GRID_W = 10
+          const LEFT_X = 0.4
+          const RIGHT_X = 5.3
+          const ROOM_W = 4.3
+          const ROW_GAP = 0.72
+          const HEADER_PAD = 0.95
+          const BOTTOM_PAD = 0.55
+          const DISTRICT_GAP = 1.9
+
+          const calcRoomH = (room) => {
+            const deskRows = Math.max(Math.ceil(room.members.length / 2), 1)
+            return Math.max(2.75, deskRows * 1.9 + 0.65)
+          }
+
+          const platforms = []
+          const placedZones = []
+
+          const buildPlatform = (id, label, isBot, groupRooms) => {
+            let innerY = HEADER_PAD
+            const platformRooms = []
+
+            for (let i = 0; i < groupRooms.length; i += 2) {
+              const rLeft = groupRooms[i]
+              const rRight = groupRooms[i + 1] || null
+
+              const leftH = calcRoomH(rLeft)
+              const rightH = rRight ? calcRoomH(rRight) : 0
+              const rowH = Math.max(leftH, rightH)
+
+              const leftZone = {
+                ...rLeft,
+                side: 'left',
+                gx: LEFT_X,
+                gy: innerY,
+                gw: ROOM_W,
+                gh: leftH
+              }
+              platformRooms.push(leftZone)
+
+              if (rRight) {
+                const rightZone = {
+                  ...rRight,
+                  side: 'right',
+                  gx: RIGHT_X,
+                  gy: innerY,
+                  gw: ROOM_W,
+                  gh: rightH
+                }
+                platformRooms.push(rightZone)
+              }
+
+              innerY += rowH + ROW_GAP
+            }
+
+            const totalMembers = groupRooms.reduce((sum, r) => sum + r.members.length, 0)
+            const activeCount = groupRooms.reduce(
+              (sum, r) =>
+                sum +
+                r.members.filter(
+                  (m) => m.state === 'working' || m.state === 'needs-you' || m.state === 'error'
+                ).length,
+              0
+            )
+            const gh = Math.max(3.6, Math.ceil((innerY - ROW_GAP + BOTTOM_PAD) * 2) / 2)
+
+            return {
+              id,
+              label,
+              isBot,
+              gx: 0,
+              gy: 0,
+              gw: GRID_W,
+              gh,
+              totalMembers,
+              activeCount,
+              rooms: platformRooms
+            }
+          }
+
+          if (botRooms.length > 0) {
+            platforms.push(buildPlatform('bots', 'BOTS', true, botRooms))
+          }
+          if (projectRooms.length > 0) {
+            const projPlatform = buildPlatform('projects', 'PROJECTS / 项目', false, projectRooms)
+            if (platforms.length > 0) {
+              // Stack PROJECTS directly below BOTS on screen (same screen center X, clear vertical gap)
+              const botPlatform = platforms[0]
+              const VERTICAL_GAP = 10.5
+              const diff = (botPlatform.gw - projPlatform.gw + projPlatform.gh - botPlatform.gh) / 2
+              const sum = botPlatform.gw + botPlatform.gh + VERTICAL_GAP
+              const shiftX = (sum + diff) / 2
+              const shiftY = (sum - diff) / 2
+              projPlatform.gx += shiftX
+              projPlatform.gy += shiftY
+              for (const r of projPlatform.rooms) {
+                r.gx += shiftX
+                r.gy += shiftY
+              }
+            }
+            platforms.push(projPlatform)
+          }
+
+          // Fallback empty platform when filter yields 0 members
+          if (platforms.length === 0) {
+            platforms.push({
+              id: 'empty',
+              label: 'OFFICE',
+              isBot: false,
+              gx: 0,
+              gy: 0,
+              gw: GRID_W,
+              gh: 5,
+              totalMembers: 0,
+              activeCount: 0,
+              rooms: []
+            })
+          }
+
+          // Apply persisted manual drag offsets, dynamic member positions, dynamic room bounding boxes & custom sizes per platform
+          for (const p of platforms) {
+            const off = platformOffsets[p.id]
+            const dgx = off && off.dgx ? Number(off.dgx) || 0 : 0
+            const dgy = off && off.dgy ? Number(off.dgy) || 0 : 0
+            if (dgx || dgy) {
+              p.gx += dgx
+              p.gy += dgy
+              for (const r of p.rooms) {
+                r.gx += dgx
+                r.gy += dgy
+              }
+            }
+
+            // Compute each member's final position & dynamic room bounding box
+            for (const r of p.rooms) {
+              r.platformId = p.id
+              r.baseGx = r.gx
+              r.baseGy = r.gy
+              r.baseGw = r.gw
+              r.baseGh = r.gh
+
+              const stableMembers = [...r.members].sort((a, b) =>
+                String(a.id || '').localeCompare(String(b.id || ''))
+              )
+              const subCols = [r.baseGx + 0.45, r.baseGx + 2.38]
+              const placedMembers = []
+
+              stableMembers.forEach((member, idx) => {
+                const col = idx % 2
+                const row = Math.floor(idx / 2)
+                const deskGx = subCols[col]
+                const deskGy = r.baseGy + 0.46 + row * 1.9
+                const baseGx = deskGx + 0.64
+                const baseGy = deskGy + 1.38
+                const mOff = memberOffsets[member.id]
+                const mdgx = mOff ? Number(mOff.dgx) || 0 : 0
+                const mdgy = mOff ? Number(mOff.dgy) || 0 : 0
+                placedMembers.push({
+                  member,
+                  seated: true,
+                  idx,
+                  baseGx,
+                  baseGy,
+                  gx: baseGx + mdgx,
+                  gy: baseGy + mdgy
+                })
+              })
+
+              r.placedMembers = placedMembers
+
+              if (placedMembers.length > 0) {
+                let minX = Infinity
+                let maxX = -Infinity
+                let minY = Infinity
+                let maxY = -Infinity
+                for (const pm of placedMembers) {
+                  minX = Math.min(minX, pm.gx)
+                  maxX = Math.max(maxX, pm.gx)
+                  minY = Math.min(minY, pm.gy)
+                  maxY = Math.max(maxY, pm.gy)
+                }
+                r.gx = minX - ROOM_PAD
+                r.gy = minY - ROOM_PAD
+                r.gw = maxX - minX + ROOM_PAD * 2
+                r.gh = maxY - minY + ROOM_PAD * 2
+              }
+            }
+
+            const minGw =
+              p.rooms.length > 0
+                ? Math.ceil(Math.max(...p.rooms.map((r) => r.gx - p.gx + r.gw + 0.45)) * 2) / 2
+                : 4
+            const minGh =
+              p.rooms.length > 0
+                ? Math.ceil(Math.max(...p.rooms.map((r) => r.gy - p.gy + r.gh + BOTTOM_PAD)) * 2) / 2
+                : 3.6
+            p.minGw = Math.max(4, minGw)
+            p.minGh = Math.max(3.6, minGh)
+            p.gw = Math.max(p.gw, p.minGw)
+            p.gh = Math.max(p.gh, p.minGh)
+
+            const customSize = platformSizes[p.id]
+            if (customSize) {
+              if (Number.isFinite(Number(customSize.gw))) {
+                p.gw = Math.max(p.minGw, Number(customSize.gw))
+              }
+              if (Number.isFinite(Number(customSize.gh))) {
+                p.gh = Math.max(p.minGh, Number(customSize.gh))
+              }
+            }
+
+            for (const r of p.rooms) {
+              placedZones.push(r)
+            }
+          }
+
+          return {
+            platforms,
+            placedZones,
+            gridW: GRID_W,
+            gridH: platforms.reduce((m, p) => Math.max(m, p.gy + p.gh), 5)
+          }
+        }
+
+        function updateCounters() {
+          const c = snapshot.counts || {
+            all: 0,
+            working: 0,
+            needsYou: 0,
+            done: 0,
+            error: 0,
+            idle: 0
+          }
+          document.getElementById('cnt-all').textContent = c.all
+          document.getElementById('cnt-working').textContent = c.working
+          document.getElementById('cnt-needs-you').textContent = c.needsYou + c.error
+          document.getElementById('cnt-idle').textContent = c.idle + c.done
+
+          const d = new Date(snapshot.updatedAt || Date.now())
+          const hh = String(d.getHours()).padStart(2, '0')
+          const mm = String(d.getMinutes()).padStart(2, '0')
+          const ss = String(d.getSeconds()).padStart(2, '0')
+          updatedAtEl.textContent = `${hh}:${mm}:${ss}`
+          statusSummaryEl.textContent = `${c.all} 位成员 · ${c.working} 忙碌 · ${c.needsYou} 等你`
+        }
+
+        function renderDetailCard() {
+          const member = (snapshot.members || []).find((m) => m.id === selectedId)
+          if (!member) {
+            detailCard.classList.add('hidden')
+            hintBar.style.display = 'flex'
+            return
+          }
+          hintBar.style.display = 'none'
+          detailCard.classList.remove('hidden')
+          detailName.textContent = member.name
+          detailBadge.textContent = STATE_LABELS[member.state] || member.state
+          detailBadge.className = `badge ${member.state}`
+          detailTask.textContent = member.taskTitle || '无任务描述'
+
+          const metaParts = []
+          if (member.project) {
+            metaParts.push(member.isBot ? `🤖 BOT · ${member.project}` : `📁 ${member.project}`)
+          }
+          if (member.branch) metaParts.push(`🌿 ${member.branch}`)
+          if (member.agentKind) metaParts.push(`🤖 ${member.agentKind}`)
+          if (member.sinceAt) metaParts.push(`⏱ ${formatAgo(member.sinceAt)}`)
+          detailMeta.textContent = metaParts.join('  ·  ')
+        }
+
+        // ---- Low-level Isometric Primitives ----
+        function poly(pts, fill, stroke, lineWidth = 1) {
+          ctx.beginPath()
+          ctx.moveTo(pts[0].x, pts[0].y)
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+          ctx.closePath()
+          if (fill) {
+            ctx.fillStyle = fill
+            ctx.fill()
+          }
+          if (stroke) {
+            ctx.strokeStyle = stroke
+            ctx.lineWidth = lineWidth
+            ctx.stroke()
+          }
+        }
+
+        function drawIsoBox(gx, gy, gz, dx, dy, dz, topCol, leftCol, rightCol, strokeCol) {
+          const p000 = iso(gx, gy, gz)
+          const p100 = iso(gx + dx, gy, gz)
+          const p010 = iso(gx, gy + dy, gz)
+          const p110 = iso(gx + dx, gy + dy, gz)
+
+          const p001 = iso(gx, gy, gz + dz)
+          const p101 = iso(gx + dx, gy, gz + dz)
+          const p011 = iso(gx, gy + dy, gz + dz)
+          const p111 = iso(gx + dx, gy + dy, gz + dz)
+
+          poly([p010, p110, p111, p011], leftCol, strokeCol, 0.5)
+          poly([p100, p110, p111, p101], rightCol, strokeCol, 0.5)
+          poly([p001, p101, p111, p011], topCol, strokeCol, 0.5)
+        }
+
+        function drawTile(gx, gy, fill, stroke) {
+          const p0 = iso(gx, gy)
+          const p1 = iso(gx + 1, gy)
+          const p2 = iso(gx + 1, gy + 1)
+          const p3 = iso(gx, gy + 1)
+          poly([p0, p1, p2, p3], fill, stroke, 0.5)
+        }
+
+        // ---- Open 2.5D Isometric Floor Platforms (Wall-less) ----
+        function drawFloorPlatform(platform, T) {
+          const { gx, gy, gw, gh, isBot } = platform
+          const slabD = 5.5
+
+          // 1. Thin 2.5D floor slab side thickness
+          const c01 = iso(gx, gy + gh, 0)
+          const c11 = iso(gx + gw, gy + gh, 0)
+          const c10 = iso(gx + gw, gy, 0)
+          const c01b = iso(gx, gy + gh, -slabD)
+          const c11b = iso(gx + gw, gy + gh, -slabD)
+          const c10b = iso(gx + gw, gy, -slabD)
+          poly([c01, c11, c11b, c01b], T.slabL)
+          poly([c10, c11, c11b, c10b], T.slabR)
+
+          // 2. Clean low-contrast isometric floor grid
+          const cols = Math.ceil(gw)
+          const rows = Math.ceil(gh)
+          for (let ix = 0; ix < cols; ix++) {
+            const x0 = gx + ix
+            const x1 = Math.min(gx + gw, x0 + 1)
+            for (let iy = 0; iy < rows; iy++) {
+              const y0 = gy + iy
+              const y1 = Math.min(gy + gh, y0 + 1)
+              const alt = (ix + iy) % 2 === 0
+              const fill = isBot
+                ? alt
+                  ? T.loungeA
+                  : T.loungeB
+                : alt
+                  ? T.floorA
+                  : T.floorB
+              poly(
+                [iso(x0, y0), iso(x1, y0), iso(x1, y1), iso(x0, y1)],
+                fill,
+                T.floorStroke,
+                0.5
+              )
+            }
+          }
+
+          // 3. Crisp platform outer border
+          poly(
+            [
+              iso(gx, gy, 0.1),
+              iso(gx + gw, gy, 0.1),
+              iso(gx + gw, gy + gh, 0.1),
+              iso(gx, gy + gh, 0.1)
+            ],
+            null,
+            isBot ? T.botsCarpetStroke : T.dividerLine,
+            1.1
+          )
+
+        }
+
+        function drawZoneCarpet(z, T) {
+          const isRoomActive =
+            layoutUnlocked &&
+            ((dragState.active && dragState.mode === 'room' && dragState.roomId === z.id) ||
+              (!dragState.active && hoveredRoomId === z.id))
+          const p0 = iso(z.gx, z.gy, 0.25)
+          const p1 = iso(z.gx + z.gw, z.gy, 0.25)
+          const p2 = iso(z.gx + z.gw, z.gy + z.gh, 0.25)
+          const p3 = iso(z.gx, z.gy + z.gh, 0.25)
+          poly(
+            [p0, p1, p2, p3],
+            z.isBot ? T.botsCarpetFill : T.projCarpetFill,
+            isRoomActive ? '#38bdf8' : z.isBot ? T.botsCarpetStroke : T.projCarpetStroke,
+            isRoomActive ? 1.8 : 1.1
+          )
+        }
+
+        // ---- Unlocked Platform Resize Handles (Left Corner: gy, Right Corner: gx) ----
+        function drawPlatformResizeHandles(platform, T) {
+          if (!layoutUnlocked || platform.id === 'empty') return
+          const { gx, gy, gw, gh, id } = platform
+          const handles = [
+            { platformId: id, axis: 'tl', anchor: iso(gx - 0.52, gy - 0.52, 0) },
+            { platformId: id, axis: 'tr', anchor: iso(gx + gw + 0.52, gy - 0.52, 0) },
+            { platformId: id, axis: 'br', anchor: iso(gx + gw + 0.52, gy + gh + 0.52, 0) },
+            { platformId: id, axis: 'bl', anchor: iso(gx - 0.52, gy + gh + 0.52, 0) }
+          ]
+
+          for (const h of handles) {
+            const isActive =
+              (dragState.active &&
+                dragState.mode === 'resize' &&
+                dragState.platformId === h.platformId &&
+                dragState.resizeAxis === h.axis) ||
+              (hoveredResizeHandle &&
+                hoveredResizeHandle.platformId === h.platformId &&
+                hoveredResizeHandle.axis === h.axis)
+
+            resizeHandles.push({
+              platformId: h.platformId,
+              axis: h.axis,
+              x: h.anchor.x,
+              y: h.anchor.y,
+              r: 14
+            })
+
+            ctx.save()
+            ctx.translate(h.anchor.x, h.anchor.y)
+
+            const rad = isActive ? 11.5 : 10.5
+
+            // Drop shadow
+            ctx.beginPath()
+            ctx.arc(1, 2, rad, 0, Math.PI * 2)
+            ctx.fillStyle = T.shadow
+            ctx.fill()
+
+            // Circular badge body
+            ctx.beginPath()
+            ctx.arc(0, 0, rad, 0, Math.PI * 2)
+            ctx.fillStyle = isActive ? '#38bdf8' : T.signBg || '#1e293b'
+            ctx.fill()
+            ctx.lineWidth = isActive ? 1.5 : 1.1
+            ctx.strokeStyle = isActive ? '#e0f2fe' : '#38bdf8'
+            ctx.stroke()
+
+            // 4-way arrow cross inside badge
+            const arrowColor = isActive ? '#0f172a' : '#94a3b8'
+            ctx.strokeStyle = arrowColor
+            ctx.lineWidth = 1.3
+            ctx.lineCap = 'round'
+            ctx.lineJoin = 'round'
+
+            const arm = 6.2
+            const head = 2.2
+            // Horizontal & vertical shafts
+            ctx.beginPath()
+            ctx.moveTo(-arm, 0)
+            ctx.lineTo(arm, 0)
+            ctx.moveTo(0, -arm)
+            ctx.lineTo(0, arm)
+            ctx.stroke()
+
+            // 4 arrowheads
+            ctx.beginPath()
+            // Left
+            ctx.moveTo(-arm + head, -head)
+            ctx.lineTo(-arm, 0)
+            ctx.lineTo(-arm + head, head)
+            // Right
+            ctx.moveTo(arm - head, -head)
+            ctx.lineTo(arm, 0)
+            ctx.lineTo(arm - head, head)
+            // Top
+            ctx.moveTo(-head, -arm + head)
+            ctx.lineTo(0, -arm)
+            ctx.lineTo(head, -arm + head)
+            // Bottom
+            ctx.moveTo(-head, arm - head)
+            ctx.lineTo(0, arm)
+            ctx.lineTo(head, arm - head)
+            ctx.stroke()
+
+            ctx.restore()
+          }
+        }
+
+        // ---- 2.5D Isometric Ground District Nameplate (Outside Left-Front Edge) ----
+        function drawDistrictHeader(platform, T) {
+          const anchor = iso(
+            platform.gx + platform.gw * 0.5,
+            platform.gy + platform.gh + 1.05,
+            -2
+          )
+          const title = platform.label
+          const countText = `${platform.rooms.length}区 · ${platform.totalMembers}人`
+
+          ctx.save()
+          ctx.translate(anchor.x, anchor.y)
+          // Align to 2:1 isometric ground plane along left-front edge (c01 -> c11)
+          ctx.transform(0.92, 0.46, -0.84, 0.42, 0, 0)
+
+          ctx.font = 'bold 11px ui-monospace, monospace'
+          const titleW = ctx.measureText(title).width
+          ctx.font = '8.5px ui-monospace, monospace'
+          const countW = ctx.measureText(countText).width
+
+          const padX = 10
+          const accentW = 3
+          const gap = 8
+          const boxW = Math.round(accentW + gap + titleW + gap + countW + padX * 2)
+          const boxH = 20
+          const bx = -boxW / 2
+          const by = -boxH / 2
+
+          // Subtle 2.5D ground projection shadow
+          ctx.fillStyle = T.shadow
+          ctx.fillRect(bx + 2, by + 2.5, boxW, boxH)
+
+          // Ground nameplate body
+          ctx.fillStyle = T.signBg
+          ctx.fillRect(bx, by, boxW, boxH)
+          ctx.strokeStyle = platform.isBot ? T.botsCarpetStroke : T.projCarpetStroke
+          ctx.lineWidth = 1.1
+          ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1)
+
+          // Left accent bar
+          ctx.fillStyle = platform.isBot ? STATUS_COLORS.working.main : T.plateSelBorder
+          ctx.fillRect(bx + padX - 2, by + 4.5, accentW, boxH - 9)
+
+          ctx.textAlign = 'left'
+          ctx.textBaseline = 'middle'
+
+          // District title
+          ctx.font = 'bold 11px ui-monospace, monospace'
+          ctx.fillStyle = T.signText
+          ctx.fillText(title, bx + padX + accentW + 4, 0.5)
+
+          // District count
+          ctx.font = '8.5px ui-monospace, monospace'
+          ctx.fillStyle = T.signSub
+          ctx.fillText(countText, bx + padX + accentW + 4 + titleW + gap, 0.5)
+
+          ctx.restore()
+        }
+
+        const BOARD_H = 62
+        const SIGNPOST_POLE_H = Math.round(BOARD_H * 1.2)
+
+        function getSignpostPos(room) {
+          const off = signpostOffsets[room.id]
+          const baseGx = room.gx + 0.35
+          const baseGy = room.gy + 0.35
+          const rawGx = baseGx + (off ? Number(off.dgx) || 0 : 0)
+          const rawGy = baseGy + (off ? Number(off.dgy) || 0 : 0)
+          const minGx = room.gx + 0.15
+          const maxGx = Math.max(minGx, room.gx + room.gw - 0.15)
+          const minGy = room.gy + 0.15
+          const maxGy = Math.max(minGy, room.gy + room.gh - 0.15)
+          return {
+            gx: Math.max(minGx, Math.min(maxGx, rawGx)),
+            gy: Math.max(minGy, Math.min(maxGy, rawGy))
+          }
+        }
+
+        function drawZoneSignpostPole(room, T) {
+          const { gx, gy } = getSignpostPos(room)
+          const base = iso(gx, gy, 0)
+
+          // Ground shadow under signpost base
+          ctx.fillStyle = T.shadow
+          ctx.beginPath()
+          ctx.ellipse(base.x, base.y + 1, 5.5, 2.6, 0, 0, Math.PI * 2)
+          ctx.fill()
+
+          // 2.5D pixel pedestal base
+          drawIsoBox(
+            gx - 0.12,
+            gy - 0.12,
+            0,
+            0.24,
+            0.24,
+            2.6,
+            T.postBaseTop,
+            T.postBaseL,
+            T.postBaseR
+          )
+
+          // Tall slender vertical pole rising above desks and characters (1.2x whiteboard height)
+          const poleBottom = iso(gx, gy, 2.4)
+          const poleTop = iso(gx, gy, SIGNPOST_POLE_H)
+          const px = Math.round(poleBottom.x)
+          const yTop = Math.round(poleTop.y)
+          const yBot = Math.round(poleBottom.y)
+          const poleH = Math.max(1, yBot - yTop)
+
+          ctx.fillStyle = T.postPoleL
+          ctx.fillRect(px - 1, yTop, 1.2, poleH)
+          ctx.fillStyle = T.postPoleR
+          ctx.fillRect(px + 0.2, yTop, 1.2, poleH)
+
+          signpostHitBoxes.push({
+            roomId: room.id,
+            x: base.x - 8,
+            y: base.y - 8,
+            w: 16,
+            h: 14
+          })
+        }
+
+        function drawZoneSignpostBoard(room, T) {
+          const { gx, gy } = getSignpostPos(room)
+          const topPt = iso(gx, gy, SIGNPOST_POLE_H)
+          const activeCount = room.members.filter(
+            (m) => m.state === 'working' || m.state === 'needs-you' || m.state === 'error'
+          ).length
+
+          const label = room.title
+          const countText = `· ${room.members.length}人`
+          const fontMain =
+            "bold 8.5px ui-monospace, 'SFMono-Regular', Menlo, 'PingFang SC', 'Microsoft YaHei', monospace"
+          const fontSub =
+            "7.5px ui-monospace, 'SFMono-Regular', Menlo, 'PingFang SC', 'Microsoft YaHei', monospace"
+
+          ctx.font = fontMain
+          const labelW = ctx.measureText(label).width
+          ctx.font = fontSub
+          const countW = ctx.measureText(countText).width
+
+          const padX = 7
+          const accentW = 2.5
+          const gapAfterAccent = 5
+          const dotSpace = activeCount > 0 ? 6.5 : 0
+          const gapBeforeCount = 4
+          const boxW = Math.round(
+            padX + accentW + gapAfterAccent + dotSpace + labelW + gapBeforeCount + countW + padX
+          )
+          const boxH = 16
+          const depth = 2
+
+          const bx = Math.round(topPt.x - boxW / 2)
+          const by = Math.round(topPt.y - boxH + 1)
+
+          // Subtle drop shadow under sign board
+          ctx.fillStyle = T.signShadow
+          ctx.fillRect(bx + 2, by + depth + 2, boxW, boxH)
+
+          // 2.5D thickness (bottom & right extruded edge)
+          ctx.fillStyle = T.signSide
+          ctx.fillRect(bx + depth, by + boxH, boxW, depth)
+          ctx.fillRect(bx + boxW, by + depth, depth, boxH)
+
+          // Main sign board face
+          ctx.fillStyle = T.signFace
+          ctx.fillRect(bx, by, boxW, boxH)
+
+          // Subtle top highlight bevel
+          ctx.fillStyle = T.signTopHi
+          ctx.fillRect(bx + 1, by + 1, boxW - 2, 1)
+
+          // Crisp border (highlighted when unlocked & hovered/dragged)
+          const isSignHighlight =
+            layoutUnlocked &&
+            (hoveredSignpostRoomId === room.id ||
+              (dragState.active && dragState.mode === 'signpost' && dragState.roomId === room.id))
+          ctx.strokeStyle = isSignHighlight
+            ? T.plateSelBorder
+            : room.isBot
+              ? T.botsCarpetStroke
+              : T.signBorder
+          ctx.lineWidth = isSignHighlight ? 1.5 : 1
+          ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1)
+
+          // Left accent bar (distinguishes Bot vs Project subtly)
+          let curX = bx + padX - 2
+          ctx.fillStyle = room.isBot ? STATUS_COLORS.working.main : T.plateSelBorder
+          ctx.fillRect(curX, by + 3.5, accentW, boxH - 7)
+          curX += accentW + gapAfterAccent
+
+          // Active status dot
+          if (activeCount > 0) {
+            ctx.fillStyle = STATUS_COLORS.working.main
+            ctx.fillRect(curX, by + 6, 3.5, 3.5)
+            curX += dotSpace
+          }
+
+          // Full name (no truncation)
+          const textMidY = by + boxH / 2 + 0.5
+          ctx.font = fontMain
+          ctx.textAlign = 'left'
+          ctx.textBaseline = 'middle'
+          ctx.fillStyle = T.signText
+          ctx.fillText(label, curX, textMidY)
+
+          // Minimalist member count
+          ctx.font = fontSub
+          ctx.fillStyle = T.signSub
+          ctx.fillText(countText, curX + labelW + gapBeforeCount, textMidY)
+
+          signpostHitBoxes.push({
+            roomId: room.id,
+            x: bx - 2,
+            y: by - 2,
+            w: boxW + 4,
+            h: boxH + 4
+          })
+        }
+
+        function drawIsoDesk(gx, gy, member, T, isHovered = false) {
+          const state = member ? member.state : 'empty'
+
+          // Freestanding Task Whiteboard (tall floor-standing board beside the character)
+          const anchor = iso(gx + 0.72, gy + 0.32, 16)
+          const boardW = 48
+          const boardH = BOARD_H
+          const bx = Math.round(anchor.x - boardW / 2)
+          const by = Math.round(anchor.y - 44)
+
+          // Subtle drop shadow
+          ctx.fillStyle = isHovered ? 'rgba(0,0,0,0.32)' : T.shadow
+          ctx.fillRect(bx + 1.5, by + 2, boardW, boardH)
+
+          // Whiteboard body
+          ctx.fillStyle = T.signBg
+          ctx.fillRect(bx, by, boardW, boardH)
+          ctx.strokeStyle = isHovered
+            ? (STATUS_COLORS[state] || STATUS_COLORS.working).main
+            : state === 'working'
+              ? STATUS_COLORS.working.main
+              : state === 'needs-you'
+                ? STATUS_COLORS['needs-you'].main
+                : state === 'error'
+                  ? STATUS_COLORS.error.main
+                  : T.plateBorder
+          ctx.lineWidth = isHovered ? 1.6 : 1.0
+          ctx.strokeRect(bx + 0.5, by + 0.5, boardW - 1, boardH - 1)
+
+          // Top-left status indicator dot
+          const dotCol = (STATUS_COLORS[state] || STATUS_COLORS.idle).main
+          ctx.fillStyle = dotCol
+          ctx.beginPath()
+          ctx.arc(bx + 5, by + 6, 1.8, 0, Math.PI * 2)
+          ctx.fill()
+
+          // Task text (7px, up to 5 wrapped lines)
+          const taskText = member ? getMemberTaskText(member) : '空闲'
+          ctx.font = "7px ui-monospace, 'SFMono-Regular', Menlo, 'PingFang SC', 'Microsoft YaHei', monospace"
+          ctx.textAlign = 'left'
+          ctx.textBaseline = 'top'
+          ctx.fillStyle = member ? T.signText : T.signSub
+          const lines = wrapBoardText(taskText, boardW - 12, 5)
+          for (let i = 0; i < lines.length; i++) {
+            const lx = i === 0 ? bx + 9.5 : bx + 4
+            const ly = by + 3.5 + i * 10.5
+            ctx.fillText(lines[i], lx, ly)
+          }
+
+          if (member) {
+            hitBoxes.push({
+              id: member.id,
+              x: bx,
+              y: by,
+              w: boardW,
+              h: boardH
+            })
+          }
+        }
+
+        function drawIsoChair(gx, gy, T) {
+          drawIsoBox(gx + 0.2, gy + 0.2, 0, 0.15, 0.15, 6, T.chairL, T.chairR, T.chairR)
+          drawIsoBox(gx + 0.05, gy + 0.05, 6, 0.46, 0.46, 2.2, T.chairTop, T.chairL, T.chairR)
+          drawIsoBox(gx + 0.05, gy + 0.44, 8.2, 0.46, 0.09, 7.5, T.chairTop, T.chairL, T.chairR)
+        }
+
+        function drawIsoPlant(gx, gy, T) {
+          drawIsoBox(gx + 0.15, gy + 0.15, 0, 0.46, 0.46, 7.5, T.potTop, T.potL, T.potR)
+          drawIsoBox(gx + 0.1, gy + 0.1, 7.5, 0.56, 0.56, 5.5, T.leafTop, T.leafL, T.leafR)
+          drawIsoBox(gx + 0.22, gy + 0.22, 13, 0.32, 0.32, 4.5, T.leafHi, T.leafTop, T.leafL)
+        }
+
+        function drawCoffeeBarIso(gx, gy, T) {
+          drawIsoBox(gx, gy, 0, 2.3, 0.8, 12.5, T.counterTop, T.counterL, T.counterR)
+          drawIsoBox(gx + 0.3, gy + 0.15, 12.5, 0.68, 0.48, 9.5, T.monStandTop, T.monStandL, T.monStandR)
+          // Subtle mug + gentle steam
+          drawIsoBox(gx + 1.4, gy + 0.3, 12.5, 0.2, 0.2, 3.2, '#e8e4dc', '#d4cfc6', '#bfb9ae')
+          const stY = (tick >> 3) % 5
+          const sp = iso(gx + 1.5, gy + 0.4, 17 + stY)
+          ctx.fillStyle = 'rgba(255,255,255,0.45)'
+          ctx.fillRect(sp.x - 1, sp.y - 2, 1.5, 2.5)
+        }
+
+        function drawIsoSofa(gx, gy, T) {
+          drawIsoBox(gx, gy, 0, 2.1, 0.86, 6.5, T.sofaTop, T.sofaL, T.sofaR)
+          drawIsoBox(gx, gy, 6.5, 2.1, 0.24, 7.5, T.sofaHi, T.sofaTop, T.sofaL)
+          drawIsoBox(gx, gy + 0.24, 6.5, 0.24, 0.62, 3.8, T.sofaHi, T.sofaL, T.sofaR)
+          drawIsoBox(gx + 1.86, gy + 0.24, 6.5, 0.24, 0.62, 3.8, T.sofaHi, T.sofaL, T.sofaR)
+        }
+
+        // ---- 2.5D Pixel Character (Living in Room Space) ----
+        function drawIsoCharacter(gx, gy, member, isSelected, isHovered, seated, T) {
+          const style = getAvatarStyle(member)
+          const st = member.state
+          const frame = (tick >> 3) % 2
+          const base = iso(gx, gy, 0)
+          const isIdle = st === 'idle'
+
+          // Selection / hover / focus floor diamond
+          if (isSelected || isHovered || member.focused) {
+            const r = 0.58
+            poly(
+              [
+                iso(gx - r, gy - r, 0.4),
+                iso(gx + r, gy - r, 0.4),
+                iso(gx + r, gy + r, 0.4),
+                iso(gx - r, gy + r, 0.4)
+              ],
+              isSelected
+                ? 'rgba(110, 146, 184, 0.24)'
+                : isHovered
+                  ? 'rgba(180, 190, 205, 0.16)'
+                  : 'rgba(52, 211, 153, 0.14)',
+              isSelected ? '#6e92b8' : isHovered ? T.plateText : STATUS_COLORS.working.main,
+              1.3
+            )
+          }
+
+          // Vertical animation offset
+          let bob = 0
+          if (st === 'working') bob = frame === 0 ? 0 : 1
+          if (st === 'needs-you') bob = frame === 0 ? -2.5 : 0
+          if (st === 'idle' && !seated) bob = Math.sin(tick * 0.06 + gx * 3) > 0.4 ? -1 : 0
+
+          const isWorker = isWorkerMember(member)
+          const charScale = isWorker ? 0.7 : 1
+
+          const x = Math.round(base.x)
+          const y = Math.round(base.y - (seated ? 19 : 20) + bob)
+
+          characterHeadPos.set(member.id, {
+            x: base.x,
+            y: base.y + (y - 10 - base.y) * charScale,
+            color: style.shirt,
+            member
+          })
+
+          ctx.save()
+          if (charScale !== 1) {
+            ctx.translate(base.x, base.y)
+            ctx.scale(charScale, charScale)
+            ctx.translate(-base.x, -base.y)
+          }
+
+          // Ground shadow
+          ctx.fillStyle = T.shadow
+          ctx.beginPath()
+          ctx.ellipse(base.x, base.y, 6.5, 3.0, 0, 0, Math.PI * 2)
+          ctx.fill()
+
+          ctx.save()
+          if (isIdle && !isSelected && !isHovered) {
+            ctx.globalAlpha = 0.88
+          }
+
+          const px = (dx, dy, w, h, col) => {
+            ctx.fillStyle = col
+            ctx.fillRect(x + dx, y + dy, w, h)
+          }
+
+          // Legs
+          px(-4, 15, 3, seated ? 4 : 6, '#2d333f')
+          px(1, 15, 3, seated ? 4 : 6, '#212630')
+
+          // Torso / Morandi shirt
+          px(-5, 8, 10, 8, style.shirt)
+          px(2, 8, 3, 8, 'rgba(0,0,0,0.14)')
+
+          // Arms by state
+          if (st === 'needs-you') {
+            px(-8, 2, 3, 7, style.shirt)
+            px(-8, 0, 3, 2, style.skin)
+            px(5, 2, 3, 7, style.shirt)
+            px(5, 0, 3, 2, style.skin)
+          } else if (st === 'working') {
+            px(-7, 9 + (frame === 0 ? 0 : 1), 2.5, 5, style.skin)
+            px(5, 9 + (frame === 1 ? 0 : 1), 2.5, 5, style.skin)
+          } else if (st === 'idle' && !seated) {
+            px(-7, 9, 2, 5, style.shirt)
+            px(5, 9, 2, 5, style.shirt)
+            // Coffee mug in hand while standing/chilling in room
+            px(6, 11, 3.5, 3.5, '#e8e4dc')
+            px(7, 8 - frame, 1.5, 2, 'rgba(255,255,255,0.45)')
+          } else {
+            px(-7, 9, 2, 5, style.shirt)
+            px(5, 9, 2, 5, style.shirt)
+          }
+
+          // Head
+          px(-5, 0, 10, 8, style.skin)
+          px(3, 0, 2, 8, 'rgba(0,0,0,0.08)')
+
+          // Eyes
+          px(-3, 4, 2, 2, '#1f242d')
+          px(1, 4, 2, 2, '#1f242d')
+
+          // Hair styles
+          if (style.hairStyle === 0) {
+            px(-5, -1, 10, 3, style.hair)
+            px(-6, 0, 2, 3, style.hair)
+            px(4, 0, 2, 3, style.hair)
+          } else if (style.hairStyle === 1) {
+            px(-5, -1, 10, 2, style.hair)
+            px(-4, -3, 2, 2, style.hair)
+            px(-1, -3, 2, 2, style.hair)
+            px(2, -2, 2, 1, style.hair)
+          } else if (style.hairStyle === 2) {
+            px(-6, -1, 12, 3, style.hair)
+            px(-6, 1, 2, 6, style.hair)
+            px(4, 1, 2, 6, style.hair)
+          } else {
+            px(-5, -2, 10, 3, style.hair)
+            px(-6, 0, 13, 1.5, style.hair)
+          }
+
+          ctx.restore()
+
+          // Unified clean status bubbles (ONLY for focal states: working, needs-you, error, done)
+          if (st !== 'idle') {
+            const sc = STATUS_COLORS[st]
+            const subOffset = isWorker ? 5 : 0
+            const by = (st === 'needs-you' ? -15 + (frame === 0 ? -1.5 : 0) : -14) + subOffset
+            // Clean unified pill background + status colored border & icon
+            ctx.fillStyle = T.plateBg
+            ctx.fillRect(x - 6, y + by, 12, 9)
+            ctx.strokeStyle = sc.main
+            ctx.lineWidth = 1
+            ctx.strokeRect(x - 5.5, y + by + 0.5, 11, 8)
+
+            if (st === 'working') {
+              const dotPhase = (tick >> 3) % 3
+              px(-3, by + 3.5, 1.5, 2, dotPhase === 0 ? sc.main : 'rgba(52,211,153,0.35)')
+              px(-0.7, by + 3.5, 1.5, 2, dotPhase === 1 ? sc.main : 'rgba(52,211,153,0.35)')
+              px(1.6, by + 3.5, 1.5, 2, dotPhase === 2 ? sc.main : 'rgba(52,211,153,0.35)')
+            } else if (st === 'needs-you') {
+              px(-1, by + 1.5, 2, 3.5, sc.main)
+              px(-1, by + 6, 2, 1.5, sc.main)
+            } else if (st === 'error') {
+              px(-1, by + 1.5, 2, 3.5, sc.main)
+              px(-1, by + 6, 2, 1.5, sc.main)
+            } else if (st === 'done') {
+              ctx.strokeStyle = sc.main
+              ctx.lineWidth = 1.4
+              ctx.beginPath()
+              ctx.moveTo(x - 2.5, y + by + 4.5)
+              ctx.lineTo(x - 0.5, y + by + 6.5)
+              ctx.lineTo(x + 3, y + by + 2.5)
+              ctx.stroke()
+            }
+          }
+
+          ctx.restore()
+
+          // Register world-space hit box
+          hitBoxes.push({
+            id: member.id,
+            x: base.x - 16,
+            y: base.y - 38,
+            w: 32,
+            h: 44
+          })
+        }
+
+        // ---- Auto-fit Camera ----
+        function fitCamera(platforms) {
+          const vw = stageWrap.clientWidth || 400
+          const vh = stageWrap.clientHeight || 360
+          let minX = Infinity
+          let maxX = -Infinity
+          let minY = Infinity
+          let maxY = -Infinity
+
+          for (const p of platforms) {
+            const leftPt = iso(p.gx, p.gy + p.gh)
+            const rightPt = iso(p.gx + p.gw + 1.8, p.gy)
+            const topPt = iso(p.gx, p.gy, SIGNPOST_POLE_H + 26)
+            const botPt = iso(p.gx + p.gw + 1.8, p.gy + p.gh, -14)
+            minX = Math.min(minX, leftPt.x)
+            maxX = Math.max(maxX, rightPt.x)
+            minY = Math.min(minY, topPt.y)
+            maxY = Math.max(maxY, botPt.y)
+          }
+
+          if (!Number.isFinite(minX)) return
+
+          const worldW = maxX - minX + 56
+          const worldH = maxY - minY + 44
+          const zoom = Math.max(0.45, Math.min(2.2, Math.min(vw / worldW, vh / worldH)))
+
+          const centerX = (minX + maxX) / 2
+          const centerY = (minY + maxY) / 2
+
+          cam.zoom = zoom
+          cam.x = vw / 2 - centerX * zoom
+          cam.y = vh / 2 - centerY * zoom
+        }
+
+        function focusCameraOnMember(memberId, placedZones, vw, vh) {
+          let targetPm = null
+          for (const z of placedZones) {
+            for (const pm of z.placedMembers || []) {
+              if (pm.member && pm.member.id === memberId) {
+                targetPm = pm
+                break
+              }
+            }
+            if (targetPm) break
+          }
+          if (!targetPm) return false
+
+          const pt = iso(targetPm.gx, targetPm.gy, 28)
+          const targetZoom = Math.max(1.8, Math.min(2.5, Math.min(vw, vh) / 280))
+          const targetX = vw / 2 - pt.x * targetZoom
+          const targetY = vh / 2 - pt.y * targetZoom
+
+          camAnim = {
+            startX: cam.x,
+            startY: cam.y,
+            startZoom: cam.zoom,
+            targetX,
+            targetY,
+            targetZoom,
+            startTime: performance.now(),
+            duration: 450
+          }
+          cam.userMoved = true
+          return true
+        }
+
+        function stepCamAnim() {
+          if (!camAnim) return
+          const elapsed = performance.now() - camAnim.startTime
+          const t = Math.min(1, Math.max(0, elapsed / camAnim.duration))
+          const ease = 1 - Math.pow(1 - t, 3)
+          cam.x = camAnim.startX + (camAnim.targetX - camAnim.startX) * ease
+          cam.y = camAnim.startY + (camAnim.targetY - camAnim.startY) * ease
+          cam.zoom = camAnim.startZoom + (camAnim.targetZoom - camAnim.startZoom) * ease
+          if (t >= 1) {
+            camAnim = null
+          }
+        }
+
+        // ---- Main Scene Layout & Painter's Algorithm Render ----
+        function renderScene() {
+          const T = THEMES[currentThemeKey]
+          const dpr = window.devicePixelRatio || 1
+          const vw = stageWrap.clientWidth || 400
+          const vh = stageWrap.clientHeight || 360
+          const targetW = Math.floor(vw * dpr)
+          const targetH = Math.floor(vh * dpr)
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW
+            canvas.height = targetH
+          }
+
+          const members = getFilteredMembers()
+          const { platforms, placedZones, gridW, gridH } = buildZones(members)
+          lastPlatforms = platforms
+          lastPlacedZones = placedZones
+
+          const boundsKey = `${vw}x${vh}:${platforms.map((p) => `${p.id}:${p.gx.toFixed(1)},${p.gy.toFixed(1)},${p.gw}x${p.gh}`).join('|')}`
+          if (!cam.userMoved && boundsKey !== lastBoundsKey) {
+            fitCamera(platforms)
+            lastBoundsKey = boundsKey
+          }
+          if (pendingFocusMemberId && !dragState.active) {
+            focusCameraOnMember(pendingFocusMemberId, placedZones, vw, vh)
+            pendingFocusMemberId = null
+          }
+          stepCamAnim()
+
+          ctx.save()
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          ctx.clearRect(0, 0, vw, vh)
+
+          ctx.translate(cam.x, cam.y)
+          ctx.scale(cam.zoom, cam.zoom)
+          ctx.imageSmoothingEnabled = false
+          hitBoxes = []
+          characterHeadPos = new Map()
+          resizeHandles = []
+          signpostHitBoxes = []
+
+          // 1. Open 2.5D Isometric Floor Platforms (Bots District + Projects District, no walls)
+          for (const platform of platforms) {
+            drawFloorPlatform(platform, T)
+          }
+
+          // 2. Minimalist floor-level district headers
+          for (const platform of platforms) {
+            drawDistrictHeader(platform, T)
+          }
+
+          // 2b. Unlocked resize handles at left (gy) and right (gx) platform corners
+          if (layoutUnlocked) {
+            for (const platform of platforms) {
+              drawPlatformResizeHandles(platform, T)
+            }
+          }
+
+          // Paint each zone as a unit, back to front by its bottom corner.
+          const sortedZones = [...placedZones].sort((a, b) => {
+            const ya = iso(a.gx + a.gw, a.gy + a.gh, 0.25).y
+            const yb = iso(b.gx + b.gw, b.gy + b.gh, 0.25).y
+            if (ya !== yb) return ya - yb
+            return iso(a.gx + a.gw / 2, a.gy + a.gh / 2, 0.25).y - iso(b.gx + b.gw / 2, b.gy + b.gh / 2, 0.25).y
+          })
+          let hoveredOverlay = null
+          let selectedOverlay = null
+          for (const z of sortedZones) {
+            drawZoneCarpet(z, T)
+            drawZoneSignpostPole(z, T)
+            drawZoneSignpostBoard(z, T)
+
+            const entities = []
+            for (const pm of z.placedMembers || []) {
+              const member = pm.member
+              const isSel = member.id === selectedId
+              const isHov = member.id === hoveredId
+              const isDraggingMember =
+                dragState.active &&
+                dragState.moved &&
+                dragState.mode === 'member' &&
+                dragState.memberId === member.id
+              const isDraggingThis =
+                isDraggingMember ||
+                (dragState.active &&
+                  dragState.moved &&
+                  dragState.mode === 'room' &&
+                  dragState.roomId === z.id)
+
+              if (pm.seated) {
+                const deskGx = pm.gx - 0.64
+                const deskGy = pm.gy - 1.38
+                if (isSel || isDraggingMember) {
+                  selectedOverlay = () => {
+                    drawIsoDesk(deskGx, deskGy, member, T, isHov || isDraggingThis)
+                    drawIsoCharacter(pm.gx, pm.gy, member, isSel || isDraggingMember, isHov, true, T)
+                  }
+                } else if (isHov) {
+                  hoveredOverlay = () => {
+                    drawIsoDesk(deskGx, deskGy, member, T, true)
+                    drawIsoCharacter(pm.gx, pm.gy, member, false, true, true, T)
+                  }
+                } else {
+                  const footY = iso(pm.gx, pm.gy, 0).y
+                  entities.push({
+                    screenY: footY,
+                    draw: () => {
+                      drawIsoDesk(deskGx, deskGy, member, T, isDraggingThis)
+                      drawIsoCharacter(pm.gx, pm.gy, member, false, isDraggingThis, true, T)
+                    }
+                  })
+                }
+              } else {
+                const pace = isDraggingThis
+                  ? 0
+                  : Math.sin(tick * 0.02 + pm.idx * 1.9 + z.baseGy) * 0.22
+                const gx = pm.gx + pace
+                const gy = pm.gy
+                if (isSel || isDraggingMember) {
+                  selectedOverlay = () =>
+                    drawIsoCharacter(gx, gy, member, isSel || isDraggingMember, isHov, false, T)
+                } else if (isHov) {
+                  hoveredOverlay = () => drawIsoCharacter(gx, gy, member, false, true, false, T)
+                } else {
+                  const footY = iso(gx, gy, 0).y
+                  entities.push({
+                    screenY: footY,
+                    draw: () => drawIsoCharacter(gx, gy, member, false, isDraggingThis, false, T)
+                  })
+                }
+              }
+            }
+
+            entities.sort((a, b) => a.screenY - b.screenY)
+            for (const e of entities) e.draw()
+          }
+
+          // 4. Hovered character & whiteboard rendered on top of normal entities & signposts
+          if (hoveredOverlay) hoveredOverlay()
+
+          // 6. Selected character & whiteboard rendered on the very top (always above hover)
+          if (selectedOverlay) selectedOverlay()
+
+          // 7. Parent-child overhead arcs connecting main agents to their subagents
+          for (const [, child] of characterHeadPos) {
+            const pId = child.member.parentId
+            if (!pId || !isWorkerMember(child.member)) continue
+            const parent = characterHeadPos.get(pId)
+            if (!parent) continue
+            const dx = child.x - parent.x
+            const dy = child.y - parent.y
+            const dist = Math.hypot(dx, dy)
+            const lift = Math.max(24, Math.min(76, dist * 0.28))
+            const cx = (parent.x + child.x) / 2
+            const cy = Math.min(parent.y, child.y) - lift
+            const arcColor = parent.color || child.color || '#6e92b8'
+
+            ctx.save()
+            // Soft outer glow
+            ctx.beginPath()
+            ctx.moveTo(parent.x, parent.y)
+            ctx.quadraticCurveTo(cx, cy, child.x, child.y)
+            ctx.strokeStyle = arcColor
+            ctx.globalAlpha = 0.24
+            ctx.lineWidth = 4.2
+            ctx.lineCap = 'round'
+            ctx.stroke()
+
+            // Crisp dashed arc
+            ctx.beginPath()
+            ctx.moveTo(parent.x, parent.y)
+            ctx.quadraticCurveTo(cx, cy, child.x, child.y)
+            ctx.strokeStyle = arcColor
+            ctx.globalAlpha = 0.88
+            ctx.lineWidth = 1.8
+            ctx.setLineDash([4, 3])
+            ctx.lineDashOffset = -(tick * 0.22)
+            ctx.lineCap = 'round'
+            ctx.stroke()
+            ctx.setLineDash([])
+
+            // Anchor dots above parent & child heads
+            ctx.globalAlpha = 0.95
+            ctx.fillStyle = arcColor
+            ctx.beginPath()
+            ctx.arc(parent.x, parent.y, 2.8, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.strokeStyle = '#ffffff'
+            ctx.lineWidth = 1
+            ctx.stroke()
+
+            ctx.beginPath()
+            ctx.arc(child.x, child.y, 2.2, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.stroke()
+            ctx.restore()
+          }
+
+          // Empty state message
+          if (members.length === 0) {
+            const c = iso(gridW / 2, gridH / 2, 16)
+            ctx.font = 'bold 11px ui-monospace, monospace'
+            ctx.textAlign = 'center'
+            ctx.fillStyle = T.signSub
+            ctx.fillText('当前筛选下没有小人', c.x, c.y)
+          }
+
+          ctx.restore()
+          renderMinimap(platforms, placedZones, vw, vh, T)
+        }
+
+        function renderMinimap(platforms, placedZones, vw, vh, T) {
+          if (!minimapCanvas || !mctx) return
+          const dpr = window.devicePixelRatio || 1
+          const mw = minimapWrap.clientWidth || 156
+          const mh = minimapWrap.clientHeight || 118
+          const targetW = Math.floor(mw * dpr)
+          const targetH = Math.floor(mh * dpr)
+          if (minimapCanvas.width !== targetW || minimapCanvas.height !== targetH) {
+            minimapCanvas.width = targetW
+            minimapCanvas.height = targetH
+          }
+
+          mctx.save()
+          mctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          mctx.clearRect(0, 0, mw, mh)
+
+          let minX = Infinity
+          let maxX = -Infinity
+          let minY = Infinity
+          let maxY = -Infinity
+          for (const p of platforms) {
+            const leftPt = iso(p.gx, p.gy + p.gh)
+            const rightPt = iso(p.gx + p.gw + 1.8, p.gy)
+            const topPt = iso(p.gx, p.gy, SIGNPOST_POLE_H + 26)
+            const botPt = iso(p.gx + p.gw + 1.8, p.gy + p.gh, -14)
+            minX = Math.min(minX, leftPt.x)
+            maxX = Math.max(maxX, rightPt.x)
+            minY = Math.min(minY, topPt.y)
+            maxY = Math.max(maxY, botPt.y)
+          }
+          if (!Number.isFinite(minX)) {
+            minimapTransform = null
+            mctx.restore()
+            return
+          }
+
+          const pad = 8
+          const worldW = Math.max(1, maxX - minX)
+          const worldH = Math.max(1, maxY - minY)
+          const scale = Math.min((mw - pad * 2) / worldW, (mh - pad * 2) / worldH)
+          const offsetX = (mw - worldW * scale) / 2 - minX * scale
+          const offsetY = (mh - worldH * scale) / 2 - minY * scale
+          minimapTransform = { scale, offsetX, offsetY }
+
+          const toMini = (pt) => ({
+            x: pt.x * scale + offsetX,
+            y: pt.y * scale + offsetY
+          })
+
+          // 1. Platforms
+          for (const p of platforms) {
+            const pts = [
+              toMini(iso(p.gx, p.gy)),
+              toMini(iso(p.gx + p.gw, p.gy)),
+              toMini(iso(p.gx + p.gw, p.gy + p.gh)),
+              toMini(iso(p.gx, p.gy + p.gh))
+            ]
+            mctx.beginPath()
+            mctx.moveTo(pts[0].x, pts[0].y)
+            for (let i = 1; i < pts.length; i++) mctx.lineTo(pts[i].x, pts[i].y)
+            mctx.closePath()
+            mctx.fillStyle = T.floorBase || 'rgba(148,163,184,0.22)'
+            mctx.fill()
+            mctx.strokeStyle = T.floorBorder || 'rgba(100,116,139,0.4)'
+            mctx.lineWidth = 1
+            mctx.stroke()
+          }
+
+          // 2. Zones
+          for (const z of placedZones) {
+            const pts = [
+              toMini(iso(z.gx, z.gy)),
+              toMini(iso(z.gx + z.gw, z.gy)),
+              toMini(iso(z.gx + z.gw, z.gy + z.gh)),
+              toMini(iso(z.gx, z.gy + z.gh))
+            ]
+            mctx.beginPath()
+            mctx.moveTo(pts[0].x, pts[0].y)
+            for (let i = 1; i < pts.length; i++) mctx.lineTo(pts[i].x, pts[i].y)
+            mctx.closePath()
+            mctx.fillStyle = 'rgba(128, 128, 128, 0.14)'
+            mctx.fill()
+          }
+
+          // 3. Members
+          const pulse = 0.5 + 0.5 * Math.sin(tick * 0.14)
+          for (const z of placedZones) {
+            for (const pm of z.placedMembers || []) {
+              const member = pm.member
+              if (!member) continue
+              const p = toMini(iso(pm.gx, pm.gy, 10))
+              const col = (STATUS_COLORS[member.state] || STATUS_COLORS.idle).main
+              if (member.state === 'working') {
+                mctx.beginPath()
+                mctx.arc(p.x, p.y, 3.6 + pulse * 2.2, 0, Math.PI * 2)
+                mctx.fillStyle = 'rgba(45, 164, 78, 0.28)'
+                mctx.fill()
+              }
+              mctx.beginPath()
+              mctx.arc(p.x, p.y, member.id === selectedId ? 3.2 : 2.4, 0, Math.PI * 2)
+              mctx.fillStyle = col
+              mctx.fill()
+              if (member.id === selectedId) {
+                mctx.strokeStyle = '#ffffff'
+                mctx.lineWidth = 1
+                mctx.stroke()
+              }
+            }
+          }
+
+          // 4. Current camera viewport rectangle
+          const vx0 = (-cam.x / cam.zoom) * scale + offsetX
+          const vy0 = (-cam.y / cam.zoom) * scale + offsetY
+          const vwMini = (vw / cam.zoom) * scale
+          const vhMini = (vh / cam.zoom) * scale
+          mctx.fillStyle = 'rgba(59, 130, 246, 0.12)'
+          mctx.strokeStyle = 'rgba(59, 130, 246, 0.85)'
+          mctx.lineWidth = 1.25
+          mctx.fillRect(vx0, vy0, vwMini, vhMini)
+          mctx.strokeRect(vx0, vy0, vwMini, vhMini)
+
+          mctx.restore()
+        }
+
+        function panCameraFromMinimapEvent(ev) {
+          if (!minimapTransform) return
+          const rect = minimapCanvas.getBoundingClientRect()
+          const mx = ev.clientX - rect.left
+          const my = ev.clientY - rect.top
+          const wx = (mx - minimapTransform.offsetX) / minimapTransform.scale
+          const wy = (my - minimapTransform.offsetY) / minimapTransform.scale
+          const vw = stageWrap.clientWidth || 400
+          const vh = stageWrap.clientHeight || 360
+          cancelCamAnim()
+          cam.x = vw / 2 - wx * cam.zoom
+          cam.y = vh / 2 - wy * cam.zoom
+          cam.userMoved = true
+        }
+
+        minimapCanvas.addEventListener('mousedown', (ev) => {
+          if (ev.button !== 0) return
+          ev.stopPropagation()
+          minimapDragging = true
+          panCameraFromMinimapEvent(ev)
+        })
+
+        window.addEventListener('mousemove', (ev) => {
+          if (!minimapDragging) return
+          panCameraFromMinimapEvent(ev)
+        })
+
+        window.addEventListener('mouseup', () => {
+          minimapDragging = false
+        })
+
+        function animate() {
+          tick++
+          try {
+            renderScene()
+          } catch (err) {
+            console.error('[pixel-office] renderScene error:', err)
+          }
+          requestAnimationFrame(animate)
+        }
+
+        function showError(msg) {
+          if (!msg) {
+            errorBanner.style.display = 'none'
+            return
+          }
+          errorBanner.textContent = msg
+          errorBanner.style.display = 'block'
+        }
+
+        function applySnapshot(data) {
+          snapshot = data
+          const members = data.members || []
+          const nextFocusedWsId = data.focusedWorkspaceId || null
+          const nextWorkingMembers = members.filter((m) => m.state === 'working')
+          const newlyWorking = nextWorkingMembers.filter((m) => !prevWorkingIds.has(m.id))
+
+          if (!dragState.active) {
+            if (nextFocusedWsId && nextFocusedWsId !== prevFocusedWorkspaceId) {
+              const focusedMembers = members.filter(
+                (m) => m.focused || m.workspaceId === nextFocusedWsId
+              )
+              if (focusedMembers.length > 0) {
+                focusedMembers.sort((a, b) => {
+                  const aw = a.state === 'working' ? 1 : 0
+                  const bw = b.state === 'working' ? 1 : 0
+                  if (bw !== aw) return bw - aw
+                  return (b.sinceAt || 0) - (a.sinceAt || 0)
+                })
+                pendingFocusMemberId = focusedMembers[0].id
+              }
+            } else if (newlyWorking.length > 0) {
+              newlyWorking.sort((a, b) => (b.sinceAt || 0) - (a.sinceAt || 0))
+              pendingFocusMemberId = newlyWorking[0].id
+            }
+          }
+
+          prevFocusedWorkspaceId = nextFocusedWsId
+          prevWorkingIds = new Set(nextWorkingMembers.map((m) => m.id))
+          updateCounters()
+          renderDetailCard()
+        }
+
+        async function fetchSnapshot() {
+          try {
+            if (window.orca && orca.plugin && typeof orca.plugin.request === 'function') {
+              const data = await orca.plugin.request('office.getSnapshot')
+              if (data && Array.isArray(data.members)) {
+                showError('')
+                applySnapshot(data)
+              }
+            }
+          } catch (err) {
+            showError(`读取 Orca 状态失败: ${err?.message || String(err)}`)
+          }
+        }
+
+        async function focusSelected() {
+          const member = (snapshot.members || []).find((m) => m.id === selectedId)
+          if (!member) return
+          try {
+            focusBtn.textContent = '跳转中...'
+            await orca.plugin.request('office.focus', {
+              workspaceId: member.workspaceId,
+              terminalId: member.terminalId
+            })
+            focusBtn.textContent = '✓ 已聚焦'
+            setTimeout(() => {
+              focusBtn.textContent = '⚡ 聚焦 / 跳转会话'
+            }, 1200)
+          } catch (err) {
+            focusBtn.textContent = '⚡ 聚焦 / 跳转会话'
+            showError(`跳转失败: ${err?.message || String(err)}`)
+          }
+        }
+
+        // ---- Pointer: Pan, Zoom & Front-to-Back Hit Testing ----
+        function screenToWorld(ev) {
+          const rect = canvas.getBoundingClientRect()
+          const sx = ev.clientX - rect.left
+          const sy = ev.clientY - rect.top
+          return {
+            x: (sx - cam.x) / cam.zoom,
+            y: (sy - cam.y) / cam.zoom,
+            sx,
+            sy
+          }
+        }
+
+        function hitTest(wx, wy) {
+          for (let i = hitBoxes.length - 1; i >= 0; i--) {
+            const b = hitBoxes[i]
+            if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
+              return b
+            }
+          }
+          return null
+        }
+
+        function hitTestResizeHandle(wx, wy) {
+          if (!layoutUnlocked) return null
+          for (let i = resizeHandles.length - 1; i >= 0; i--) {
+            const h = resizeHandles[i]
+            if (Math.hypot(wx - h.x, wy - h.y) <= h.r) {
+              return h
+            }
+          }
+          return null
+        }
+
+        function hitTestSignpost(wx, wy) {
+          if (!layoutUnlocked) return null
+          for (let i = signpostHitBoxes.length - 1; i >= 0; i--) {
+            const b = signpostHitBoxes[i]
+            if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
+              return b
+            }
+          }
+          return null
+        }
+
+        function hitTestRoom(wx, wy) {
+          const { gx, gy } = worldToGrid(wx, wy)
+          for (let i = lastPlacedZones.length - 1; i >= 0; i--) {
+            const z = lastPlacedZones[i]
+            if (gx >= z.gx && gx <= z.gx + z.gw && gy >= z.gy && gy <= z.gy + z.gh) {
+              return z
+            }
+          }
+          return null
+        }
+
+        function findPlacedMember(memberId) {
+          for (const p of lastPlatforms) {
+            for (const r of p.rooms) {
+              for (const pm of r.placedMembers || []) {
+                if (pm.member.id === memberId) {
+                  return { platform: p, room: r, pm }
+                }
+              }
+            }
+          }
+          return null
+        }
+
+        function hitTestPlatform(wx, wy) {
+          const { gx, gy } = worldToGrid(wx, wy)
+          for (let i = lastPlatforms.length - 1; i >= 0; i--) {
+            const p = lastPlatforms[i]
+            if (
+              gx >= p.gx - 0.3 &&
+              gx <= p.gx + p.gw + 1.8 &&
+              gy >= p.gy - 0.3 &&
+              gy <= p.gy + p.gh + 0.3
+            ) {
+              return p
+            }
+          }
+          return null
+        }
+
+        canvas.addEventListener('mousedown', (ev) => {
+          if (ev.button !== 0) return
+          const pos = screenToWorld(ev)
+          if (layoutUnlocked) {
+            // Priority 1: Platform resize handles
+            const handle = hitTestResizeHandle(pos.x, pos.y)
+            if (handle) {
+              const plat = lastPlatforms.find((p) => p.id === handle.platformId)
+              if (plat) {
+                const curOff = platformOffsets[plat.id] || { dgx: 0, dgy: 0 }
+                dragState = {
+                  active: true,
+                  mode: 'resize',
+                  platformId: plat.id,
+                  resizeAxis: handle.axis,
+                  moved: false,
+                  startX: ev.clientX,
+                  startY: ev.clientY,
+                  origCamX: cam.x,
+                  origCamY: cam.y,
+                  origDgx: Number(curOff.dgx) || 0,
+                  origDgy: Number(curOff.dgy) || 0,
+                  origGw: plat.gw,
+                  origGh: plat.gh,
+                  minGw: plat.minGw || 4,
+                  minGh: plat.minGh || 3.6
+                }
+                return
+              }
+            }
+            // Priority 2: Single member (character or whiteboard)
+            const hit = hitTest(pos.x, pos.y)
+            if (hit) {
+              const found = findPlacedMember(hit.id)
+              if (found) {
+                const { platform: plat, pm } = found
+                const curOff = memberOffsets[hit.id] || { dgx: 0, dgy: 0 }
+                dragState = {
+                  active: true,
+                  mode: 'member',
+                  memberId: hit.id,
+                  platformId: plat.id,
+                  resizeAxis: null,
+                  moved: false,
+                  startX: ev.clientX,
+                  startY: ev.clientY,
+                  origCamX: cam.x,
+                  origCamY: cam.y,
+                  origDgx: Number(curOff.dgx) || 0,
+                  origDgy: Number(curOff.dgy) || 0,
+                  baseGx: pm.baseGx,
+                  baseGy: pm.baseGy,
+                  platGx: plat.gx,
+                  platGy: plat.gy,
+                  platGw: plat.gw,
+                  platGh: plat.gh
+                }
+                return
+              }
+            }
+            // Priority 2.5: Zone signpost (board + pedestal) -> drag within its own room bounds
+            const signHit = hitTestSignpost(pos.x, pos.y)
+            if (signHit) {
+              const room = lastPlacedZones.find((z) => z.id === signHit.roomId)
+              if (room) {
+                const curOff = signpostOffsets[room.id] || { dgx: 0, dgy: 0 }
+                dragState = {
+                  active: true,
+                  mode: 'signpost',
+                  roomId: room.id,
+                  platformId: room.platformId,
+                  resizeAxis: null,
+                  moved: false,
+                  startX: ev.clientX,
+                  startY: ev.clientY,
+                  origCamX: cam.x,
+                  origCamY: cam.y,
+                  origDgx: Number(curOff.dgx) || 0,
+                  origDgy: Number(curOff.dgy) || 0,
+                  roomGx: room.gx,
+                  roomGy: room.gy,
+                  roomGw: room.gw,
+                  roomGh: room.gh
+                }
+                return
+              }
+            }
+            // Priority 3: Sub-zone bounding box (room) -> drag all members in room together
+            const room = hitTestRoom(pos.x, pos.y)
+            if (room) {
+              const plat = lastPlatforms.find((p) => p.id === room.platformId)
+              if (plat && room.placedMembers && room.placedMembers.length > 0) {
+                const memberOrigs = room.placedMembers.map((pm) => {
+                  const curOff = memberOffsets[pm.member.id] || { dgx: 0, dgy: 0 }
+                  return {
+                    id: pm.member.id,
+                    origDgx: Number(curOff.dgx) || 0,
+                    origDgy: Number(curOff.dgy) || 0
+                  }
+                })
+                dragState = {
+                  active: true,
+                  mode: 'room',
+                  roomId: room.id,
+                  platformId: plat.id,
+                  resizeAxis: null,
+                  moved: false,
+                  startX: ev.clientX,
+                  startY: ev.clientY,
+                  origCamX: cam.x,
+                  origCamY: cam.y,
+                  origDgx: 0,
+                  origDgy: 0,
+                  memberOrigs,
+                  origRoomGx: room.gx,
+                  origRoomGy: room.gy,
+                  roomGw: room.gw,
+                  roomGh: room.gh,
+                  platGx: plat.gx,
+                  platGy: plat.gy,
+                  platGw: plat.gw,
+                  platGh: plat.gh
+                }
+                return
+              }
+            }
+            // Priority 4: Platform blank area -> drag entire platform
+            const plat = hitTestPlatform(pos.x, pos.y)
+            if (plat) {
+              const curOff = platformOffsets[plat.id] || { dgx: 0, dgy: 0 }
+              dragState = {
+                active: true,
+                mode: 'platform',
+                platformId: plat.id,
+                resizeAxis: null,
+                moved: false,
+                startX: ev.clientX,
+                startY: ev.clientY,
+                origCamX: cam.x,
+                origCamY: cam.y,
+                origDgx: Number(curOff.dgx) || 0,
+                origDgy: Number(curOff.dgy) || 0
+              }
+              return
+            }
+          }
+          // Priority 5: Canvas blank area -> pan camera
+          dragState = {
+            active: true,
+            mode: 'camera',
+            platformId: null,
+            resizeAxis: null,
+            moved: false,
+            startX: ev.clientX,
+            startY: ev.clientY,
+            origCamX: cam.x,
+            origCamY: cam.y,
+            origDgx: 0,
+            origDgy: 0
+          }
+        })
+
+        window.addEventListener('mousemove', (ev) => {
+          if (dragState.active) {
+            const dx = ev.clientX - dragState.startX
+            const dy = ev.clientY - dragState.startY
+            if (!dragState.moved && Math.hypot(dx, dy) > 4) {
+              dragState.moved = true
+              if (dragState.mode !== 'resize') {
+                canvas.classList.add('dragging')
+              }
+              canvas.classList.remove('pointing')
+              canvas.classList.remove('can-grab')
+            }
+            if (dragState.moved) {
+              if (dragState.mode === 'resize' && dragState.platformId) {
+                const wdx = dx / cam.zoom
+                const wdy = dy / cam.zoom
+                const ddgx = (wdx / TW + wdy / TH) / 2
+                const ddgy = (wdy / TH - wdx / TW) / 2
+                const axis = dragState.resizeAxis
+                const sx = axis === 'tr' || axis === 'br' ? 1 : -1
+                const sy = axis === 'bl' || axis === 'br' ? 1 : -1
+                const nextGw = Math.max(dragState.minGw, Math.round((dragState.origGw + sx * ddgx) * 20) / 20)
+                const nextGh = Math.max(dragState.minGh, Math.round((dragState.origGh + sy * ddgy) * 20) / 20)
+                const cur = platformSizes[dragState.platformId] || {}
+                platformSizes[dragState.platformId] = { ...cur, gw: nextGw, gh: nextGh }
+                if (sx === -1 || sy === -1) {
+                  const nextDgx = Math.round((dragState.origDgx + (sx === -1 ? dragState.origGw - nextGw : 0)) * 100) / 100
+                  const nextDgy = Math.round((dragState.origDgy + (sy === -1 ? dragState.origGh - nextGh : 0)) * 100) / 100
+                  platformOffsets[dragState.platformId] = { dgx: nextDgx, dgy: nextDgy }
+                }
+                cam.userMoved = true
+              } else if (dragState.mode === 'member' && dragState.memberId) {
+                const wdx = dx / cam.zoom
+                const wdy = dy / cam.zoom
+                const ddgx = (wdx / TW + wdy / TH) / 2
+                const ddgy = (wdy / TH - wdx / TW) / 2
+                const rawGx = dragState.baseGx + dragState.origDgx + ddgx
+                const rawGy = dragState.baseGy + dragState.origDgy + ddgy
+                const minX = dragState.platGx + ROOM_PAD + 0.15
+                const maxX = Math.max(minX, dragState.platGx + dragState.platGw - ROOM_PAD - 0.15)
+                const minY = dragState.platGy + ROOM_PAD + 0.15
+                const maxY = Math.max(minY, dragState.platGy + dragState.platGh - ROOM_PAD - 0.15)
+                const clampedGx = Math.max(minX, Math.min(maxX, rawGx))
+                const clampedGy = Math.max(minY, Math.min(maxY, rawGy))
+                memberOffsets[dragState.memberId] = {
+                  dgx: Math.round((clampedGx - dragState.baseGx) * 40) / 40,
+                  dgy: Math.round((clampedGy - dragState.baseGy) * 40) / 40
+                }
+                cam.userMoved = true
+              } else if (dragState.mode === 'signpost' && dragState.roomId) {
+                const wdx = dx / cam.zoom
+                const wdy = dy / cam.zoom
+                const ddgx = (wdx / TW + wdy / TH) / 2
+                const ddgy = (wdy / TH - wdx / TW) / 2
+                const baseGx = dragState.roomGx + 0.35
+                const baseGy = dragState.roomGy + 0.35
+                const rawGx = baseGx + dragState.origDgx + ddgx
+                const rawGy = baseGy + dragState.origDgy + ddgy
+                const minGx = dragState.roomGx + 0.15
+                const maxGx = Math.max(minGx, dragState.roomGx + dragState.roomGw - 0.15)
+                const minGy = dragState.roomGy + 0.15
+                const maxGy = Math.max(minGy, dragState.roomGy + dragState.roomGh - 0.15)
+                const clampedGx = Math.max(minGx, Math.min(maxGx, rawGx))
+                const clampedGy = Math.max(minGy, Math.min(maxGy, rawGy))
+                signpostOffsets[dragState.roomId] = {
+                  dgx: Math.round((clampedGx - baseGx) * 40) / 40,
+                  dgy: Math.round((clampedGy - baseGy) * 40) / 40
+                }
+                cam.userMoved = true
+              } else if (dragState.mode === 'room' && dragState.memberOrigs) {
+                const wdx = dx / cam.zoom
+                const wdy = dy / cam.zoom
+                const ddgx = (wdx / TW + wdy / TH) / 2
+                const ddgy = (wdy / TH - wdx / TW) / 2
+                const minDgx = dragState.platGx + 0.15 - dragState.origRoomGx
+                const maxDgx = Math.max(
+                  minDgx,
+                  dragState.platGx + dragState.platGw - 0.15 - dragState.roomGw - dragState.origRoomGx
+                )
+                const minDgy = dragState.platGy + 0.15 - dragState.origRoomGy
+                const maxDgy = Math.max(
+                  minDgy,
+                  dragState.platGy + dragState.platGh - 0.15 - dragState.roomGh - dragState.origRoomGy
+                )
+                const clampedDgx = Math.round(Math.max(minDgx, Math.min(maxDgx, ddgx)) * 40) / 40
+                const clampedDgy = Math.round(Math.max(minDgy, Math.min(maxDgy, ddgy)) * 40) / 40
+                for (const mo of dragState.memberOrigs) {
+                  memberOffsets[mo.id] = {
+                    dgx: mo.origDgx + clampedDgx,
+                    dgy: mo.origDgy + clampedDgy
+                  }
+                }
+                cam.userMoved = true
+              } else if (dragState.mode === 'platform' && dragState.platformId) {
+                const wdx = dx / cam.zoom
+                const wdy = dy / cam.zoom
+                const ddgx = (wdx / TW + wdy / TH) / 2
+                const ddgy = (wdy / TH - wdx / TW) / 2
+                platformOffsets[dragState.platformId] = {
+                  dgx: dragState.origDgx + ddgx,
+                  dgy: dragState.origDgy + ddgy
+                }
+                cam.userMoved = true
+              } else {
+                cancelCamAnim()
+                cam.x = dragState.origCamX + dx
+                cam.y = dragState.origCamY + dy
+                cam.userMoved = true
+              }
+            }
+            return
+          }
+
+          const pos = screenToWorld(ev)
+          if (layoutUnlocked) {
+            const handle = hitTestResizeHandle(pos.x, pos.y)
+            if (handle) {
+              hoveredResizeHandle = handle
+              hoveredId = null
+              hoveredRoomId = null
+              canvas.classList.remove('pointing', 'resize-gx', 'resize-gy')
+              canvas.classList.add('can-grab')
+              return
+            }
+            hoveredResizeHandle = null
+            canvas.classList.remove('resize-gx', 'resize-gy')
+
+            const hit = hitTest(pos.x, pos.y)
+            if (hit) {
+              hoveredId = hit.id
+              hoveredRoomId = null
+              hoveredSignpostRoomId = null
+              canvas.classList.remove('pointing')
+              canvas.classList.add('can-grab')
+              return
+            }
+            hoveredId = null
+
+            const signHit = hitTestSignpost(pos.x, pos.y)
+            if (signHit) {
+              hoveredSignpostRoomId = signHit.roomId
+              hoveredRoomId = null
+              canvas.classList.remove('pointing')
+              canvas.classList.add('can-grab')
+              return
+            }
+            hoveredSignpostRoomId = null
+
+            const room = hitTestRoom(pos.x, pos.y)
+            if (room) {
+              hoveredRoomId = room.id
+              canvas.classList.remove('pointing')
+              canvas.classList.add('can-grab')
+              return
+            }
+            hoveredRoomId = null
+
+            if (hitTestPlatform(pos.x, pos.y)) {
+              canvas.classList.remove('pointing')
+              canvas.classList.add('can-grab')
+              return
+            }
+          } else {
+            hoveredResizeHandle = null
+            hoveredRoomId = null
+            hoveredSignpostRoomId = null
+            canvas.classList.remove('resize-gx', 'resize-gy')
+          }
+          canvas.classList.remove('can-grab')
+          const hit = hitTest(pos.x, pos.y)
+          hoveredId = hit ? hit.id : null
+          canvas.classList.toggle('pointing', Boolean(hoveredId))
+        })
+
+        window.addEventListener('mouseup', (ev) => {
+          if (!dragState.active) return
+          const wasDrag = dragState.moved
+          const mode = dragState.mode
+          const platId = dragState.platformId
+          const resizeAxis = dragState.resizeAxis
+          const origGw = dragState.origGw
+          const origGh = dragState.origGh
+          const minGw = dragState.minGw
+          const minGh = dragState.minGh
+          dragState.active = false
+          canvas.classList.remove('dragging')
+
+          if (mode === 'resize' && platId) {
+            if (!wasDrag) {
+              const step = ev.shiftKey ? -1 : 1
+              const cur = platformSizes[platId] || {}
+              platformSizes[platId] = {
+                ...cur,
+                gw: Math.max(minGw, Math.round((origGw + step) * 20) / 20),
+                gh: Math.max(minGh, Math.round((origGh + step) * 20) / 20)
+              }
+              cam.userMoved = true
+            }
+            savePlatformSizes()
+            savePlatformOffsets()
+            return
+          }
+
+          if (wasDrag && mode === 'signpost') {
+            saveSignpostOffsets()
+            return
+          }
+
+          if (wasDrag && (mode === 'member' || mode === 'room')) {
+            saveMemberOffsets()
+            return
+          }
+
+          if (wasDrag && mode === 'platform') {
+            savePlatformOffsets()
+            return
+          }
+
+          if (!wasDrag) {
+            const pos = screenToWorld(ev)
+            const hit = hitTest(pos.x, pos.y)
+            if (hit) {
+              selectedId = hit.id
+              renderDetailCard()
+              void focusSelected()
+            } else {
+              selectedId = null
+              renderDetailCard()
+            }
+          }
+        })
+
+        canvas.addEventListener('mouseleave', () => {
+          hoveredId = null
+          hoveredResizeHandle = null
+          hoveredRoomId = null
+          hoveredSignpostRoomId = null
+          canvas.classList.remove('pointing', 'can-grab', 'resize-gx', 'resize-gy')
+        })
+
+        canvas.addEventListener(
+          'wheel',
+          (ev) => {
+            ev.preventDefault()
+            cancelCamAnim()
+            const pos = screenToWorld(ev)
+            const factor = ev.deltaY < 0 ? 1.12 : 0.89
+            const nextZoom = Math.max(0.4, Math.min(3.0, cam.zoom * factor))
+            cam.x = pos.sx - pos.x * nextZoom
+            cam.y = pos.sy - pos.y * nextZoom
+            cam.zoom = nextZoom
+            cam.userMoved = true
+          },
+          { passive: false }
+        )
+
+        function zoomByCenter(factor) {
+          cancelCamAnim()
+          const vw = stageWrap.clientWidth || 400
+          const vh = stageWrap.clientHeight || 360
+          const cx = vw / 2
+          const cy = vh / 2
+          const wx = (cx - cam.x) / cam.zoom
+          const wy = (cy - cam.y) / cam.zoom
+          const nextZoom = Math.max(0.4, Math.min(3.0, cam.zoom * factor))
+          cam.x = cx - wx * nextZoom
+          cam.y = cy - wy * nextZoom
+          cam.zoom = nextZoom
+          cam.userMoved = true
+        }
+
+        zoomInBtn.addEventListener('click', () => zoomByCenter(1.2))
+        zoomOutBtn.addEventListener('click', () => zoomByCenter(0.83))
+        resetCamBtn.addEventListener('click', () => {
+          cancelCamAnim()
+          cam.userMoved = false
+          lastBoundsKey = ''
+        })
+
+        // Filter buttons
+        document.getElementById('filters').addEventListener('click', (ev) => {
+          const btn = ev.target.closest('.filter-btn')
+          if (!btn) return
+          activeFilter = btn.dataset.filter || 'all'
+          document.querySelectorAll('.filter-btn').forEach((b) => {
+            b.classList.toggle('active', b === btn)
+          })
+          cancelCamAnim()
+          cam.userMoved = false
+          lastBoundsKey = ''
+        })
+
+        closeDetailBtn.addEventListener('click', () => {
+          selectedId = null
+          renderDetailCard()
+        })
+
+        focusBtn.addEventListener('click', () => {
+          void focusSelected()
+        })
+
+        refreshBtn.addEventListener('click', () => {
+          void fetchSnapshot()
+        })
+
+        // Subscribe to worker push updates
+        if (window.orca && orca.plugin && typeof orca.plugin.on === 'function') {
+          orca.plugin.on('office.snapshot', (data) => {
+            if (data && Array.isArray(data.members)) {
+              applySnapshot(data)
+            }
+          })
+        }
+
+        // Initial load + periodic refresh
+        void fetchSnapshot()
+        setInterval(() => {
+          void fetchSnapshot()
+        }, 6000)
+
+        requestAnimationFrame(animate)
+      })()
+    </script>
+  </body>
+</html>
