@@ -6,6 +6,10 @@
 
 上图为插件面板预览。
 
+![主 Agent 与子 Agent 的连线状态](preview-agent-links.png)
+
+主 Agent 与子 Agent 通过同色虚线连接，直观展示任务的父子关系。
+
 ## 安装已发布版本
 
 在 Orca 的插件设置中选择从 Git URL 安装，输入：
