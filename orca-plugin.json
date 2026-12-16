@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
   "manifestVersion": 2,
   "id": "pixel-office",
-  "name": "像素小办公室",
-  "version": "0.2.0",
+  "name": "Pixel Office",
+  "version": "0.2.1",
   "license": "MIT",
   "author": {
     "name": "wallowbear",
@@ -11,7 +11,7 @@
   },
   "repository": "https://github.com/wallowbear/orca-pixel-office",
   "homepage": "https://github.com/wallowbear/orca-pixel-office#readme",
-  "description": "2.5D 等距视角（Isometric）像素小办公室 — 实时可视化所有 Orca Agent / Bot / 工作区状态，支持拖拽平移、滚轮缩放、点击小人查看详情并一键跳转会话。",
+  "description": "2.5D Isometric Pixel Office — real-time visualization of all Orca Agents, Bots, and Workspaces with drag-to-pan, scroll-to-zoom, and one-click session focus.",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -22,7 +22,7 @@
     "panels": [
       {
         "id": "pixel-office",
-        "title": "像素小办公室",
+        "title": "Pixel Office",
         "icon": "bot",
         "entry": "panel/index.html"
       }

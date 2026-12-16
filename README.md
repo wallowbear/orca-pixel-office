@@ -1,84 +1,87 @@
-# 像素小办公室（Pixel Office）
+# Pixel Office
 
-像素小办公室是 Orca 插件，用等距像素场景展示 Orca 工作区和 Agent 的状态。它从 Orca 主机读取工作区、Agent 和会话信息，并通过本机 Orca CLI 补充 worker 的任务标题；面板可以筛选状态、查看详情、聚焦终端或打开工作区。
+[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-![像素小办公室预览](preview.png)
+Pixel Office is an Orca plugin that visualizes Orca workspaces and agents in an isometric pixel-art scene. It reads workspace, agent, and session information from the Orca host, and supplements worker task titles and parent-child relationships with the local Orca CLI. The panel can filter status, show details, focus a terminal, or open a workspace.
 
-上图为插件面板预览。
+![Pixel Office preview](preview.png)
 
-![主 Agent 与子 Agent 的连线状态](preview-agent-links.png)
+The image above shows the plugin panel.
 
-主 Agent 与子 Agent 通过同色虚线连接，直观展示任务的父子关系。
+![Main agent and subagent links](preview-agent-links.png)
 
-## 安装已发布版本
+Dashed lines connect main agents and subagents in the same color to show their task relationships.
 
-在 Orca 的插件设置中选择从 Git URL 安装，输入：
+## Install a release
+
+In Orca's plugin settings, choose installation from a Git URL and enter:
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.0
+https://github.com/wallowbear/orca-pixel-office#v0.2.1
 ```
 
-或使用 CLI：
+Or use the CLI:
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.0
+orca plugin install wallowbear/orca-pixel-office@v0.2.1
 ```
 
-按 Orca 提示检查并批准权限后启用插件，公开安装的插件标识为 `wallowbear.pixel-office`。
+Review and approve permissions when Orca prompts you, then enable the plugin. Its public installation ID is `wallowbear.pixel-office`.
 
-## 功能
+## Features
 
-- 在 Canvas 像素办公室中显示工作区和 Agent，并按状态区分角色和动画。
-- 按全部、忙碌、等你、待命筛选；状态也包括刚完成和异常。
-- 选择角色查看状态、工作区、分支和任务标题，并聚焦对应终端或打开工作区。
-- 可解锁调整角色、平台和标牌的位置及平台尺寸；主题可跟随 Orca 或手动切换。
-- 监听 Agent 状态和工作区变更事件，更新面板快照。
+- Shows workspaces and agents in a Canvas pixel-art office, with status-based roles and animations.
+- Filters by all, working, needs you, and idle; statuses also include done and error.
+- Selects a character to view its status, workspace, branch, and task title, then focus its terminal or open its workspace.
+- Unlocks movement of characters, platforms, and signposts and resizing of platforms; the theme can follow Orca or be changed manually.
+- Listens for agent status and workspace changes and refreshes the panel snapshot.
+- Defaults to English, with English, Simplified Chinese, and Japanese available in the language menu. The selection is saved locally and restored on the next launch. User-provided task text is shown as received and is not translated.
 
-## 开发与安装
+## Development and local installation
 
-在仓库根目录运行以下命令。路径使用当前目录，因此无需写入本机绝对路径：
+Run these commands from the repository root. They use the current directory, so no absolute local path is needed:
 
 ```bash
-# 校验插件
+# Validate the plugin
 orca plugin validate .
 
-# 生成与本机 Orca 匹配的类型并检查 TypeScript
+# Generate types matching the local Orca installation and check TypeScript
 orca plugin types .
 npm ci
 npm run typecheck
 
-# 检查后移除开发依赖；Orca 文件夹检查会扫描 node_modules 的符号链接
+# Remove development dependencies after checking; Orca folder checks scan node_modules symlinks
 rm -rf node_modules
 
-# 开发模式加载（首次加载按 Orca 提示确认权限）
+# Load in development mode (approve permissions when prompted on first load)
 orca plugin dev load .
 
-# 在 Orca 中打开面板
+# Open the panel in Orca
 orca plugin open local.pixel-office
 ```
 
-插件要求 Orca `>=1.4.248`。开发过程中修改文件后，按 Orca 的开发插件流程重新加载以查看更新。
+The plugin requires Orca `>=1.4.248`. After editing files during development, reload the plugin using Orca's development plugin workflow.
 
-## 权限与隐私
+## Permissions and privacy
 
-插件使用 `trusted-worker` 执行配置，在本机独立 Node.js 进程中以当前用户权限运行，并声明以下 Orca 能力：
+The plugin runs as `trusted-worker` in a separate local Node.js process with the current user's permissions, and declares these Orca capabilities:
 
-- `workspace:read`：读取工作区列表与当前工作区上下文。
-- `agent:read`：读取各工作区 Agent 和会话标题，用于显示状态与详情。
-- `workspace:write`：用户选择角色后，聚焦其终端或打开对应工作区。
+- `workspace:read`: reads the workspace list and current workspace context.
+- `agent:read`: reads agents and session titles in each workspace to show status and details.
+- `workspace:write`: focuses a terminal or opens the corresponding workspace when the user selects a character.
 
-worker 还会在本机调用 `orca worktree ps --since 7d --json` 补充 Agent 任务标题与父子关系。插件界面将布局和角色位置保存在浏览器 `localStorage` 中。仓库未配置网络上传逻辑；工作区、Agent 和会话数据用于本机面板展示与交互。
+The worker also invokes `orca worktree ps --since 7d --json` locally to supplement agent task titles and parent-child relationships. The panel stores layout and character positions in browser `localStorage`. The repository has no network upload logic; workspace, agent, and session data are used for local display and interaction.
 
-## 上架信息
+## Publishing
 
-- 版本：`0.2.0`
-- GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git 版本标签：`v0.2.0`，对应清单中的版本。后续更新需修改版本并发布新标签。
+- Version: `0.2.1`
+- GitHub topics: `orca-plugin`, `pixel-art`, `agent-dashboard`, `workspace`
+- Git tag: `v0.2.1`, matching the manifest version. Future releases should update the version and publish a new tag.
 
-代码推送到公开 GitHub 仓库、添加 `orca-plugin` Topic 并推送版本标签后，Orca 社区目录会自动检查收录。参见 [官方发布说明](https://orca.dev/docs/plugins/publish)。公开安装时插件标识为 `<GitHub仓库所有者>.pixel-office`，`local.pixel-office` 仅用于本地文件夹加载。
+After pushing the code to the public GitHub repository, adding the `orca-plugin` topic, and pushing a version tag, the Orca community directory automatically checks the plugin for listing. See the [official publishing guide](https://orca.dev/docs/plugins/publish). For public installs, the plugin ID is `<GitHub repository owner>.pixel-office`; `local.pixel-office` is only for loading a local folder.
 
-旧开发版使用 `local.orca-pixel-office`，本版已移除官方保留的 `orca-` 前缀。若旧版仍在运行，请在 Orca 插件设置中停用旧开发副本后加载新版。
+The old development version used `local.orca-pixel-office`. This version removes the reserved `orca-` prefix. If the old version is still running, disable that development copy in Orca's plugin settings before loading this version.
 
 ## License
 
-本项目采用 MIT License，详见 [LICENSE](LICENSE)。
+This project is licensed under the MIT License. See [LICENSE](LICENSE).

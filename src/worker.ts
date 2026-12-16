@@ -448,7 +448,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
-  orca.log('像素小办公室 worker 已启动')
+  orca.log('Pixel Office worker started')
 
   let pushTimer: ReturnType<typeof setTimeout> | null = null
   const schedulePush = () => {
@@ -459,7 +459,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         const snapshot = await buildSnapshot(orca)
         orca.panels.post('office.snapshot', snapshot as unknown as Record<string, never>)
       } catch (err) {
-        orca.log(`推送快照失败: ${String(err)}`)
+        orca.log(`Failed to push snapshot: ${String(err)}`)
       }
     }, 250)
   }

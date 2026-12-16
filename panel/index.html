@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>像素小办公室 2.5D</title>
+    <title>Pixel Office 2.5D</title>
     <style>
       :root {
         /* Cozy Night (default dark) */
@@ -148,6 +148,12 @@
       .icon-btn:hover {
         border-color: var(--accent);
         color: var(--accent);
+      }
+
+      .lang-select {
+        padding: 2px 4px;
+        outline: none;
+        background: var(--card);
       }
 
       .filters {
@@ -537,39 +543,44 @@
         <div class="topbar-row">
           <div class="brand">
             <span class="live-dot" id="liveDot"></span>
-            <span>像素小办公室</span>
+            <span id="brandTitle">Pixel Office</span>
             <span class="tag-25d">2.5D</span>
           </div>
           <div class="actions">
-            <span class="updated-at" id="updatedAt">加载中...</span>
-            <button class="icon-btn" id="lockLayoutBtn" title="锁定/解锁自由拖动大板块">
+            <span class="updated-at" id="updatedAt">Loading...</span>
+            <button class="icon-btn" id="lockLayoutBtn" title="Locked: click to unlock dragging">
               🔒
             </button>
             <button
               class="icon-btn"
               id="resetLayoutBtn"
-              title="按防遮挡间距整理排列小人与立牌（保留大板块位置与尺寸）"
+              title="Arrange agents & signposts neatly without overlap (keeps platform positions & sizes)"
             >
               ↺
             </button>
-            <button class="icon-btn" id="themeToggleBtn" title="切换主题（暖木白天 / 深夜工作室）">
-              ☀ 暖木
+            <select class="icon-btn lang-select" id="langSelect" title="Language" aria-label="Language">
+              <option value="en">EN</option>
+              <option value="zh">中文</option>
+              <option value="ja">日本語</option>
+            </select>
+            <button class="icon-btn" id="themeToggleBtn" title="Switch theme (Warm Studio / Cozy Night)">
+              ☀ Warm
             </button>
-            <button class="icon-btn" id="refreshBtn" title="立即刷新">↻ 刷新</button>
+            <button class="icon-btn" id="refreshBtn" title="Refresh now">↻ Refresh</button>
           </div>
         </div>
         <div class="filters" id="filters">
           <button class="filter-btn active" data-filter="all">
-            全部 <span id="cnt-all">0</span>
+            <span id="filterLabelAll">All</span> <span id="cnt-all">0</span>
           </button>
           <button class="filter-btn" data-filter="working">
-            <span class="dot working"></span>忙碌 <span id="cnt-working">0</span>
+            <span class="dot working"></span><span id="filterLabelWorking">Working</span> <span id="cnt-working">0</span>
           </button>
           <button class="filter-btn" data-filter="needs-you">
-            <span class="dot needs-you"></span>等你 <span id="cnt-needs-you">0</span>
+            <span class="dot needs-you"></span><span id="filterLabelNeedsYou">Needs You</span> <span id="cnt-needs-you">0</span>
           </button>
           <button class="filter-btn" data-filter="idle">
-            <span class="dot idle"></span>待命 <span id="cnt-idle">0</span>
+            <span class="dot idle"></span><span id="filterLabelIdle">Idle</span> <span id="cnt-idle">0</span>
           </button>
         </div>
       </div>
@@ -578,13 +589,13 @@
 
       <div class="stage-wrap" id="stageWrap">
         <canvas id="office"></canvas>
-        <div class="minimap-wrap" id="minimapWrap" title="点击或拖拽缩略地图快速定位">
+        <div class="minimap-wrap" id="minimapWrap" title="Click or drag minimap to pan quickly">
           <canvas id="minimapCanvas"></canvas>
         </div>
         <div class="cam-controls">
-          <button class="cam-btn" id="zoomInBtn" title="放大">+</button>
-          <button class="cam-btn" id="zoomOutBtn" title="缩小">−</button>
-          <button class="cam-btn" id="resetCamBtn" title="自适应居中">⌂</button>
+          <button class="cam-btn" id="zoomInBtn" title="Zoom in">+</button>
+          <button class="cam-btn" id="zoomOutBtn" title="Zoom out">−</button>
+          <button class="cam-btn" id="resetCamBtn" title="Fit to view">⌂</button>
         </div>
       </div>
 
@@ -592,20 +603,20 @@
         <div class="detail-header">
           <div class="detail-title-wrap">
             <span class="detail-name" id="detailName">-</span>
-            <span class="badge idle" id="detailBadge">待命</span>
+            <span class="badge idle" id="detailBadge">Idle</span>
           </div>
           <button class="icon-btn" id="closeDetailBtn">✕</button>
         </div>
         <div class="detail-task" id="detailTask">-</div>
         <div class="detail-meta" id="detailMeta"></div>
         <div class="detail-actions">
-          <button class="primary-btn" id="focusBtn">⚡ 聚焦 / 跳转会话</button>
+          <button class="primary-btn" id="focusBtn">⚡ Focus / Jump to Session</button>
         </div>
       </div>
 
       <div class="hint-bar" id="hintBar">
-        <span>拖拽平移 · 滚轮缩放 · 点击小人跳转会话</span>
-        <span id="statusSummary">0 位成员</span>
+        <span id="hintText">Drag to pan · Scroll to zoom · Click agent to jump</span>
+        <span id="statusSummary">0 members</span>
       </div>
     </div>
 
@@ -618,13 +629,13 @@
       aria-hidden="true"
     >
       <div class="confirm-dialog">
-        <div class="confirm-title" id="resetConfirmTitle">整理排列小人与立牌</div>
-        <div class="confirm-message">
-          确定要按互不遮挡的间距重新排列小人与立牌吗？（会保留大板块的位置与尺寸）
+        <div class="confirm-title" id="resetConfirmTitle">Arrange Agents & Signposts</div>
+        <div class="confirm-message" id="resetConfirmMessage">
+          Rearrange agents and signposts with non-overlapping spacing? (Platform positions and sizes will be kept.)
         </div>
         <div class="confirm-actions">
-          <button type="button" class="confirm-btn" id="resetCancelBtn">取消</button>
-          <button type="button" class="confirm-btn danger" id="resetConfirmBtn">确认重排</button>
+          <button type="button" class="confirm-btn" id="resetCancelBtn">Cancel</button>
+          <button type="button" class="confirm-btn danger" id="resetConfirmBtn">Rearrange</button>
         </div>
       </div>
     </div>
@@ -646,6 +657,7 @@
         const focusBtn = document.getElementById('focusBtn')
         const closeDetailBtn = document.getElementById('closeDetailBtn')
         const refreshBtn = document.getElementById('refreshBtn')
+        const langSelect = document.getElementById('langSelect')
         const themeToggleBtn = document.getElementById('themeToggleBtn')
         const zoomInBtn = document.getElementById('zoomInBtn')
         const zoomOutBtn = document.getElementById('zoomOutBtn')
@@ -660,12 +672,218 @@
         const TW = 22
         const TH = 11
 
-        const STATE_LABELS = {
-          working: '忙碌中',
-          'needs-you': '等你确认',
-          done: '刚完工',
-          error: '异常/卡住',
-          idle: '待命中'
+        // ---- i18n (default: en, supports en / zh / ja) ----
+        const LOCALE_KEY = 'orca-pixel-office.locale.v1'
+        const I18N = {
+          en: {
+            htmlLang: 'en',
+            pageTitle: 'Pixel Office 2.5D',
+            brandTitle: 'Pixel Office',
+            loading: 'Loading...',
+            lockUnlockedTitle:
+              'Unlocked: drag agents, signposts, rooms, platforms & resize (click to lock)',
+            lockLockedTitle: 'Locked: click to unlock dragging agents, signposts, rooms & platforms',
+            resetLayoutTitle:
+              'Arrange agents & signposts neatly without overlap (keeps platform positions & sizes)',
+            langSelectTitle: 'Language',
+            themeToggleTitle: 'Switch theme (Warm Studio / Cozy Night)',
+            themeBtnToNight: '☾ Night',
+            themeBtnToWarm: '☀ Warm',
+            refreshTitle: 'Refresh now',
+            refreshBtn: '↻ Refresh',
+            filterAll: 'All',
+            filterWorking: 'Working',
+            filterNeedsYou: 'Needs You',
+            filterIdle: 'Idle',
+            minimapTitle: 'Click or drag minimap to pan quickly',
+            zoomInTitle: 'Zoom in',
+            zoomOutTitle: 'Zoom out',
+            resetCamTitle: 'Fit to view',
+            focusBtn: '⚡ Focus / Jump to Session',
+            focusBtnLoading: 'Jumping...',
+            focusBtnFocused: '✓ Focused',
+            hintText: 'Drag to pan · Scroll to zoom · Click agent to jump',
+            resetConfirmTitle: 'Arrange Agents & Signposts',
+            resetConfirmMessage:
+              'Rearrange agents and signposts with non-overlapping spacing? (Platform positions and sizes will be kept.)',
+            cancel: 'Cancel',
+            confirmRearrange: 'Rearrange',
+            states: {
+              working: 'Working',
+              'needs-you': 'Needs You',
+              done: 'Just Done',
+              error: 'Error / Stuck',
+              idle: 'Idle'
+            },
+            taskStates: {
+              working: 'Working on task',
+              'needs-you': 'Waiting for input',
+              done: 'No new tasks',
+              error: 'Runtime error',
+              idle: 'Idle'
+            },
+            taskEmpty: 'No task description',
+            idleShort: 'Idle',
+            otherProject: 'Other Projects',
+            platformProjects: 'PROJECTS',
+            emptyFiltered: 'No agents match the current filter',
+            errorFetch: (msg) => `Failed to load Orca status: ${msg}`,
+            errorFocus: (msg) => `Failed to focus: ${msg}`,
+            agoSec: (n) => `${n}s ago`,
+            agoMin: (n) => `${n}m ago`,
+            agoHr: (n) => `${n}h ago`,
+            statusSummary: (all, working, needsYou) =>
+              `${all} members · ${working} working · ${needsYou} waiting`,
+            platformCount: (rooms, members) => `${rooms} zones · ${members} agents`,
+            roomCount: (members) => `· ${members}`
+          },
+          zh: {
+            htmlLang: 'zh-CN',
+            pageTitle: '像素小办公室 2.5D',
+            brandTitle: '像素小办公室',
+            loading: '加载中...',
+            lockUnlockedTitle: '已解锁：可拖动小人、立牌、范围框、大板块及调宽高（点击锁定）',
+            lockLockedTitle: '已锁定：点击解锁自由拖动小人、立牌、范围框与大板块',
+            resetLayoutTitle: '按防遮挡间距整理排列小人与立牌（保留大板块位置与尺寸）',
+            langSelectTitle: '切换语言',
+            themeToggleTitle: '切换主题（暖木白天 / 深夜工作室）',
+            themeBtnToNight: '☾ 深夜',
+            themeBtnToWarm: '☀ 暖木',
+            refreshTitle: '立即刷新',
+            refreshBtn: '↻ 刷新',
+            filterAll: '全部',
+            filterWorking: '忙碌',
+            filterNeedsYou: '等你',
+            filterIdle: '待命',
+            minimapTitle: '点击或拖拽缩略地图快速定位',
+            zoomInTitle: '放大',
+            zoomOutTitle: '缩小',
+            resetCamTitle: '自适应居中',
+            focusBtn: '⚡ 聚焦 / 跳转会话',
+            focusBtnLoading: '跳转中...',
+            focusBtnFocused: '✓ 已聚焦',
+            hintText: '拖拽平移 · 滚轮缩放 · 点击小人跳转会话',
+            resetConfirmTitle: '整理排列小人与立牌',
+            resetConfirmMessage:
+              '确定要按互不遮挡的间距重新排列小人与立牌吗？（会保留大板块的位置与尺寸）',
+            cancel: '取消',
+            confirmRearrange: '确认重排',
+            states: {
+              working: '忙碌中',
+              'needs-you': '等你确认',
+              done: '刚完工',
+              error: '异常/卡住',
+              idle: '待命中'
+            },
+            taskStates: {
+              working: '处理任务中',
+              'needs-you': '等待确认',
+              done: '暂无新任务',
+              error: '运行异常',
+              idle: '空闲待命'
+            },
+            taskEmpty: '无任务描述',
+            idleShort: '空闲',
+            otherProject: '其他项目',
+            platformProjects: 'PROJECTS / 项目',
+            emptyFiltered: '当前筛选下没有小人',
+            errorFetch: (msg) => `读取 Orca 状态失败: ${msg}`,
+            errorFocus: (msg) => `跳转失败: ${msg}`,
+            agoSec: (n) => `${n}s 前`,
+            agoMin: (n) => `${n}m 前`,
+            agoHr: (n) => `${n}h 前`,
+            statusSummary: (all, working, needsYou) =>
+              `${all} 位成员 · ${working} 忙碌 · ${needsYou} 等你`,
+            platformCount: (rooms, members) => `${rooms}区 · ${members}人`,
+            roomCount: (members) => `· ${members}人`
+          },
+          ja: {
+            htmlLang: 'ja',
+            pageTitle: 'ピクセルオフィス 2.5D',
+            brandTitle: 'ピクセルオフィス',
+            loading: '読み込み中...',
+            lockUnlockedTitle:
+              'ロック解除中：エージェント・立て札・エリア・区画の移動とサイズ変更が可能（クリックでロック）',
+            lockLockedTitle:
+              'ロック中：クリックでエージェント・立て札・エリア・区画の自由移動を解除',
+            resetLayoutTitle:
+              '重ならないようにエージェントと立て札を整列（区画の位置とサイズは維持）',
+            langSelectTitle: '言語を切り替え',
+            themeToggleTitle: 'テーマ切替（ウォームスタジオ / コージーナイト）',
+            themeBtnToNight: '☾ ナイト',
+            themeBtnToWarm: '☀ ウォーム',
+            refreshTitle: '今すぐ更新',
+            refreshBtn: '↻ 更新',
+            filterAll: 'すべて',
+            filterWorking: '作業中',
+            filterNeedsYou: '確認待ち',
+            filterIdle: '待機',
+            minimapTitle: 'ミニマップをクリックまたはドラッグして素早く移動',
+            zoomInTitle: '拡大',
+            zoomOutTitle: '縮小',
+            resetCamTitle: '画面に合わせる',
+            focusBtn: '⚡ フォーカス / セッションへ移動',
+            focusBtnLoading: '移動中...',
+            focusBtnFocused: '✓ フォーカス済み',
+            hintText: 'ドラッグで移動 · スクロールで拡大縮小 · クリックでセッションへ',
+            resetConfirmTitle: 'エージェントと立て札を整列',
+            resetConfirmMessage:
+              '重ならない間隔でエージェントと立て札を再配置しますか？（区画の位置とサイズは維持されます）',
+            cancel: 'キャンセル',
+            confirmRearrange: '整列する',
+            states: {
+              working: '作業中',
+              'needs-you': '確認待ち',
+              done: '完了',
+              error: 'エラー/停止',
+              idle: '待機中'
+            },
+            taskStates: {
+              working: 'タスク処理中',
+              'needs-you': '確認待ち',
+              done: '新しいタスクなし',
+              error: '実行エラー',
+              idle: '待機中'
+            },
+            taskEmpty: 'タスク説明なし',
+            idleShort: '待機',
+            otherProject: 'その他のプロジェクト',
+            platformProjects: 'PROJECTS / プロジェクト',
+            emptyFiltered: '現在のフィルターに一致するエージェントはいません',
+            errorFetch: (msg) => `Orca の状態取得に失敗しました: ${msg}`,
+            errorFocus: (msg) => `フォーカスに失敗しました: ${msg}`,
+            agoSec: (n) => `${n}秒前`,
+            agoMin: (n) => `${n}分前`,
+            agoHr: (n) => `${n}時間前`,
+            statusSummary: (all, working, needsYou) =>
+              `${all} 名 · ${working} 作業中 · ${needsYou} 確認待ち`,
+            platformCount: (rooms, members) => `${rooms}エリア · ${members}名`,
+            roomCount: (members) => `· ${members}名`
+          }
+        }
+
+        let currentLocale = 'en'
+        try {
+          const savedLocale = localStorage.getItem(LOCALE_KEY)
+          if (savedLocale && I18N[savedLocale]) currentLocale = savedLocale
+        } catch {
+          // ignore storage errors
+        }
+
+        function t(key, ...args) {
+          const dict = I18N[currentLocale] || I18N.en
+          const val = dict[key] !== undefined ? dict[key] : I18N.en[key]
+          return typeof val === 'function' ? val(...args) : val
+        }
+
+        function stateLabel(state) {
+          const dict = I18N[currentLocale] || I18N.en
+          return (dict.states && dict.states[state]) || state
+        }
+
+        function taskStateLabel(state) {
+          const dict = I18N[currentLocale] || I18N.en
+          return (dict.taskStates && dict.taskStates[state]) || (dict.taskStates && dict.taskStates.idle) || 'Idle'
         }
 
         // ---- Restrained Theme Palettes (Warm Studio & Cozy Night) ----
@@ -919,7 +1137,8 @@
           currentThemeKey = key === 'warm' ? 'warm' : 'night'
           document.documentElement.classList.toggle('theme-warm', currentThemeKey === 'warm')
           document.documentElement.classList.toggle('theme-night', currentThemeKey === 'night')
-          themeToggleBtn.textContent = THEMES[currentThemeKey].btnLabel
+          themeToggleBtn.textContent =
+            currentThemeKey === 'warm' ? t('themeBtnToNight') : t('themeBtnToWarm')
         }
 
         applyTheme(detectHostTheme())
@@ -1031,9 +1250,7 @@
 
         function updateLockButton() {
           lockLayoutBtn.textContent = layoutUnlocked ? '🔓' : '🔒'
-          lockLayoutBtn.title = layoutUnlocked
-            ? '已解锁：可拖动小人、立牌、范围框、大板块及调宽高（点击锁定）'
-            : '已锁定：点击解锁自由拖动小人、立牌、范围框与大板块'
+          lockLayoutBtn.title = layoutUnlocked ? t('lockUnlockedTitle') : t('lockLockedTitle')
           lockLayoutBtn.classList.toggle('active', layoutUnlocked)
           if (!layoutUnlocked) {
             hoveredResizeHandle = null
@@ -1043,6 +1260,61 @@
           }
         }
         updateLockButton()
+
+        function applyLocale(locale) {
+          currentLocale = I18N[locale] ? locale : 'en'
+          try {
+            localStorage.setItem(LOCALE_KEY, currentLocale)
+          } catch {
+            // ignore storage errors
+          }
+          document.documentElement.lang = t('htmlLang')
+          document.title = t('pageTitle')
+          if (langSelect) {
+            langSelect.value = currentLocale
+            langSelect.title = t('langSelectTitle')
+            langSelect.setAttribute('aria-label', t('langSelectTitle'))
+          }
+          const setElText = (id, text) => {
+            const el = document.getElementById(id)
+            if (el) el.textContent = text
+          }
+          setElText('brandTitle', t('brandTitle'))
+          setElText('filterLabelAll', t('filterAll'))
+          setElText('filterLabelWorking', t('filterWorking'))
+          setElText('filterLabelNeedsYou', t('filterNeedsYou'))
+          setElText('filterLabelIdle', t('filterIdle'))
+          setElText('hintText', t('hintText'))
+          setElText('resetConfirmTitle', t('resetConfirmTitle'))
+          setElText('resetConfirmMessage', t('resetConfirmMessage'))
+          setElText('resetCancelBtn', t('cancel'))
+          setElText('resetConfirmBtn', t('confirmRearrange'))
+          if (refreshBtn) {
+            refreshBtn.textContent = t('refreshBtn')
+            refreshBtn.title = t('refreshTitle')
+          }
+          if (resetLayoutBtn) resetLayoutBtn.title = t('resetLayoutTitle')
+          if (themeToggleBtn) {
+            themeToggleBtn.title = t('themeToggleTitle')
+            themeToggleBtn.textContent =
+              currentThemeKey === 'warm' ? t('themeBtnToNight') : t('themeBtnToWarm')
+          }
+          if (minimapWrap) minimapWrap.title = t('minimapTitle')
+          if (zoomInBtn) zoomInBtn.title = t('zoomInTitle')
+          if (zoomOutBtn) zoomOutBtn.title = t('zoomOutTitle')
+          if (resetCamBtn) resetCamBtn.title = t('resetCamTitle')
+          if (focusBtn) focusBtn.textContent = t('focusBtn')
+          updateLockButton()
+          if (typeof updateCounters === 'function') updateCounters()
+          if (typeof renderDetailCard === 'function') renderDetailCard()
+        }
+
+        if (langSelect) {
+          langSelect.addEventListener('change', (ev) => {
+            applyLocale(ev.target.value)
+          })
+        }
+        applyLocale(currentLocale)
 
         lockLayoutBtn.addEventListener('click', () => {
           layoutUnlocked = !layoutUnlocked
@@ -1292,17 +1564,7 @@
             return s
           }
           if (member.branch && !isRedundant(member.branch)) return member.branch
-          const stateLabel =
-            member.state === 'working'
-              ? '处理任务中'
-              : member.state === 'needs-you'
-                ? '等待确认'
-                : member.state === 'done'
-                  ? '暂无新任务'
-                  : member.state === 'error'
-                    ? '运行异常'
-                    : '空闲待命'
-          return stateLabel
+          return taskStateLabel(member.state)
         }
 
         function wrapBoardText(text, maxWidth, maxLines) {
@@ -1339,11 +1601,11 @@
         function formatAgo(ts) {
           if (!ts) return ''
           const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-          if (sec < 60) return `${sec}s 前`
+          if (sec < 60) return t('agoSec', sec)
           const min = Math.floor(sec / 60)
-          if (min < 60) return `${min}m 前`
+          if (min < 60) return t('agoMin', min)
           const hr = Math.floor(min / 60)
-          return `${hr}h 前`
+          return t('agoHr', hr)
         }
 
         function getFilteredMembers() {
@@ -1376,7 +1638,7 @@
               if (!botMap.has(botName)) botMap.set(botName, [])
               botMap.get(botName).push(m)
             } else {
-              const projName = (m.project || m.workspaceName || '其他项目').trim()
+              const projName = (m.project || m.workspaceName || t('otherProject')).trim()
               if (!projectMap.has(projName)) projectMap.set(projName, [])
               projectMap.get(projName).push(m)
             }
@@ -1484,7 +1746,7 @@
             platforms.push(buildPlatform('bots', 'BOTS', true, botRooms))
           }
           if (projectRooms.length > 0) {
-            const projPlatform = buildPlatform('projects', 'PROJECTS / 项目', false, projectRooms)
+            const projPlatform = buildPlatform('projects', t('platformProjects'), false, projectRooms)
             if (platforms.length > 0) {
               // Stack PROJECTS directly below BOTS on screen (same screen center X, clear vertical gap)
               const botPlatform = platforms[0]
@@ -1643,7 +1905,7 @@
           const mm = String(d.getMinutes()).padStart(2, '0')
           const ss = String(d.getSeconds()).padStart(2, '0')
           updatedAtEl.textContent = `${hh}:${mm}:${ss}`
-          statusSummaryEl.textContent = `${c.all} 位成员 · ${c.working} 忙碌 · ${c.needsYou} 等你`
+          statusSummaryEl.textContent = t('statusSummary', c.all, c.working, c.needsYou)
         }
 
         function renderDetailCard() {
@@ -1656,9 +1918,9 @@
           hintBar.style.display = 'none'
           detailCard.classList.remove('hidden')
           detailName.textContent = member.name
-          detailBadge.textContent = STATE_LABELS[member.state] || member.state
+          detailBadge.textContent = stateLabel(member.state)
           detailBadge.className = `badge ${member.state}`
-          detailTask.textContent = member.taskTitle || '无任务描述'
+          detailTask.textContent = member.taskTitle || t('taskEmpty')
 
           const metaParts = []
           if (member.project) {
@@ -1882,7 +2144,7 @@
             -2
           )
           const title = platform.label
-          const countText = `${platform.rooms.length}区 · ${platform.totalMembers}人`
+          const countText = t('platformCount', platform.rooms.length, platform.totalMembers)
 
           ctx.save()
           ctx.translate(anchor.x, anchor.y)
@@ -2005,7 +2267,7 @@
           ).length
 
           const label = room.title
-          const countText = `· ${room.members.length}人`
+          const countText = t('roomCount', room.members.length)
           const fontMain =
             "bold 8.5px ui-monospace, 'SFMono-Regular', Menlo, 'PingFang SC', 'Microsoft YaHei', monospace"
           const fontSub =
@@ -2132,7 +2394,7 @@
           ctx.fill()
 
           // Task text (7px, up to 5 wrapped lines)
-          const taskText = member ? getMemberTaskText(member) : '空闲'
+          const taskText = member ? getMemberTaskText(member) : t('idleShort')
           ctx.font = "7px ui-monospace, 'SFMono-Regular', Menlo, 'PingFang SC', 'Microsoft YaHei', monospace"
           ctx.textAlign = 'left'
           ctx.textBaseline = 'top'
@@ -2641,7 +2903,7 @@
             ctx.font = 'bold 11px ui-monospace, monospace'
             ctx.textAlign = 'center'
             ctx.fillStyle = T.signSub
-            ctx.fillText('当前筛选下没有小人', c.x, c.y)
+            ctx.fillText(t('emptyFiltered'), c.x, c.y)
           }
 
           ctx.restore()
@@ -2865,7 +3127,7 @@
               }
             }
           } catch (err) {
-            showError(`读取 Orca 状态失败: ${err?.message || String(err)}`)
+            showError(t('errorFetch', err?.message || String(err)))
           }
         }
 
@@ -2873,18 +3135,18 @@
           const member = (snapshot.members || []).find((m) => m.id === selectedId)
           if (!member) return
           try {
-            focusBtn.textContent = '跳转中...'
+            focusBtn.textContent = t('focusBtnLoading')
             await orca.plugin.request('office.focus', {
               workspaceId: member.workspaceId,
               terminalId: member.terminalId
             })
-            focusBtn.textContent = '✓ 已聚焦'
+            focusBtn.textContent = t('focusBtnFocused')
             setTimeout(() => {
-              focusBtn.textContent = '⚡ 聚焦 / 跳转会话'
+              focusBtn.textContent = t('focusBtn')
             }, 1200)
           } catch (err) {
-            focusBtn.textContent = '⚡ 聚焦 / 跳转会话'
-            showError(`跳转失败: ${err?.message || String(err)}`)
+            focusBtn.textContent = t('focusBtn')
+            showError(t('errorFocus', err?.message || String(err)))
           }
         }
 
