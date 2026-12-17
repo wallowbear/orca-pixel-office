@@ -20,6 +20,7 @@
         --idle: #737e91;
         --stage-bg: radial-gradient(circle at 50% 35%, #202634 0%, #141821 100%);
         --cam-bg: rgba(25, 30, 41, 0.84);
+        --minimap-bg: rgba(25, 30, 41, 0.3);
       }
 
       html.theme-warm {
@@ -37,6 +38,7 @@
         --idle: #9a948c;
         --stage-bg: radial-gradient(circle at 50% 35%, #f7f3ec 0%, #eae3d8 100%);
         --cam-bg: rgba(250, 247, 242, 0.88);
+        --minimap-bg: rgba(250, 247, 242, 0.3);
       }
 
       * {
@@ -284,7 +286,7 @@
         height: 118px;
         border-radius: 8px;
         border: 1px solid var(--border);
-        background: var(--cam-bg);
+        background: var(--minimap-bg);
         backdrop-filter: blur(6px);
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
         overflow: hidden;
@@ -297,10 +299,275 @@
         border-color: var(--accent);
       }
 
+      .minimap-wrap.collapsed {
+        width: auto;
+        height: auto;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 4px 3px 8px;
+        cursor: default;
+      }
+
+      .minimap-label {
+        display: none;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .minimap-wrap.collapsed .minimap-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .minimap-wrap.collapsed .minimap-label::before {
+        content: '';
+        width: 3px;
+        height: 10px;
+        border-radius: 1px;
+        background: var(--accent);
+      }
+
+      .minimap-toggle {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        z-index: 2;
+        background: var(--cam-bg);
+      }
+
+      .minimap-wrap.collapsed .minimap-toggle {
+        position: static;
+      }
+
+      .minimap-wrap.collapsed canvas#minimapCanvas {
+        display: none;
+      }
+
       canvas#minimapCanvas {
         display: block;
         width: 100%;
         height: 100%;
+      }
+
+      /* Top-left recent status feed */
+      .recent-feed {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        width: min(252px, calc(100% - 180px));
+        max-height: 40%;
+        display: flex;
+        flex-direction: column;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--minimap-bg);
+        backdrop-filter: blur(6px);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+        z-index: 6;
+        overflow: hidden;
+      }
+
+      .recent-feed-head {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 4px 2px 0;
+      }
+
+      .recent-feed.collapsed {
+        width: auto;
+      }
+
+      .recent-feed.collapsed .recent-feed-list,
+      .recent-feed.collapsed .recent-filter {
+        display: none;
+      }
+
+      .recent-feed.collapsed .recent-feed-head {
+        padding-bottom: 3px;
+      }
+
+      .recent-feed-title {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 0 2px 8px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        color: var(--muted);
+      }
+
+      .recent-feed-toggle {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--muted);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1;
+        padding: 0;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .recent-feed-toggle:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .recent-feed-title::before {
+        content: '';
+        width: 3px;
+        height: 10px;
+        border-radius: 1px;
+        background: var(--accent);
+      }
+
+      .recent-filter {
+        flex-shrink: 0;
+        width: calc(100% - 12px);
+        margin: 0 6px 4px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        background: transparent;
+        color: var(--fg);
+        font-family: inherit;
+        font-size: 11px;
+        line-height: 1.3;
+        padding: 4px 6px;
+        outline: none;
+      }
+
+      .recent-filter:focus {
+        border-color: var(--accent);
+      }
+
+      .recent-filter::placeholder {
+        color: var(--muted);
+      }
+
+      .recent-feed-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 0 4px 4px;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .recent-item {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) auto;
+        grid-template-areas:
+          'dot name time'
+          'dot task task';
+        column-gap: 6px;
+        row-gap: 1px;
+        align-items: center;
+        width: 100%;
+        text-align: left;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--fg);
+        font-family: inherit;
+        font-size: 11px;
+        line-height: 1.3;
+        border-radius: 5px;
+        padding: 4px 6px;
+        cursor: pointer;
+      }
+
+      .recent-item:hover,
+      .recent-item.active {
+        background: rgba(110, 146, 184, 0.14);
+        border-color: var(--accent);
+      }
+
+      .recent-item .dot {
+        grid-area: dot;
+        align-self: center;
+        justify-self: center;
+      }
+
+      .recent-avatar {
+        grid-area: dot;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        overflow: hidden;
+        display: block;
+        align-self: center;
+        justify-self: center;
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 0 0 1.5px var(--idle);
+      }
+
+      .recent-avatar img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+
+      .recent-avatar.state-working {
+        box-shadow: 0 0 0 1.5px var(--working);
+      }
+
+      .recent-avatar.state-needs-you {
+        box-shadow: 0 0 0 1.5px var(--needs-you);
+      }
+
+      .recent-avatar.state-done {
+        box-shadow: 0 0 0 1.5px var(--done);
+      }
+
+      .recent-avatar.state-error {
+        box-shadow: 0 0 0 1.5px var(--error);
+      }
+
+      .recent-name {
+        grid-area: name;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .recent-time {
+        grid-area: time;
+        font-size: 10px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .recent-task {
+        grid-area: task;
+        font-size: 10px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .recent-empty {
+        padding: 8px 8px 10px;
+        color: var(--muted);
+        font-size: 11px;
       }
 
       /* Detail drawer */
@@ -589,7 +856,21 @@
 
       <div class="stage-wrap" id="stageWrap">
         <canvas id="office"></canvas>
+        <div class="recent-feed" id="recentFeed">
+          <div class="recent-feed-head">
+            <div class="recent-feed-title" id="recentFeedTitle">Recent</div>
+            <button type="button" class="recent-feed-toggle" id="recentFeedToggle" aria-expanded="true">
+              −
+            </button>
+          </div>
+          <input class="recent-filter" id="recentFilter" type="search" placeholder="Filter name or task" />
+          <div class="recent-feed-list" id="recentFeedList"></div>
+        </div>
         <div class="minimap-wrap" id="minimapWrap" title="Click or drag minimap to pan quickly">
+          <span class="minimap-label" id="minimapLabel">Map</span>
+          <button type="button" class="recent-feed-toggle minimap-toggle" id="minimapToggle" aria-expanded="true">
+            −
+          </button>
           <canvas id="minimapCanvas"></canvas>
         </div>
         <div class="cam-controls">
@@ -696,6 +977,16 @@
             filterNeedsYou: 'Needs You',
             filterIdle: 'Idle',
             minimapTitle: 'Click or drag minimap to pan quickly',
+            minimapLabel: 'Map',
+            minimapCollapse: 'Collapse map',
+            minimapExpand: 'Restore map',
+            recentTitle: 'Recent',
+            recentEmpty: 'No recent updates',
+            recentNoMatch: 'No matches',
+            recentFilter: 'Filter name or task',
+            recentGatherTitle: 'Click to focus this agent',
+            recentCollapse: 'Collapse recent updates',
+            recentExpand: 'Expand recent updates',
             zoomInTitle: 'Zoom in',
             zoomOutTitle: 'Zoom out',
             resetCamTitle: 'Fit to view',
@@ -756,6 +1047,16 @@
             filterNeedsYou: '等你',
             filterIdle: '待命',
             minimapTitle: '点击或拖拽缩略地图快速定位',
+            minimapLabel: '地图',
+            minimapCollapse: '缩小地图',
+            minimapExpand: '还原地图',
+            recentTitle: '最近更新',
+            recentEmpty: '暂无最近状态',
+            recentNoMatch: '没有匹配',
+            recentFilter: '筛选名字或任务',
+            recentGatherTitle: '点击聚集到这个角色',
+            recentCollapse: '收起最近更新',
+            recentExpand: '展开最近更新',
             zoomInTitle: '放大',
             zoomOutTitle: '缩小',
             resetCamTitle: '自适应居中',
@@ -819,6 +1120,16 @@
             filterNeedsYou: '確認待ち',
             filterIdle: '待機',
             minimapTitle: 'ミニマップをクリックまたはドラッグして素早く移動',
+            minimapLabel: 'マップ',
+            minimapCollapse: 'マップを縮小',
+            minimapExpand: 'マップを戻す',
+            recentTitle: '最近の更新',
+            recentEmpty: '最近の更新はありません',
+            recentNoMatch: '一致なし',
+            recentFilter: '名前かタスクで絞る',
+            recentGatherTitle: 'クリックでこのエージェントに寄る',
+            recentCollapse: '最近の更新を折りたたむ',
+            recentExpand: '最近の更新を展開',
             zoomInTitle: '拡大',
             zoomOutTitle: '縮小',
             resetCamTitle: '画面に合わせる',
@@ -860,6 +1171,25 @@
             platformCount: (rooms, members) => `${rooms}エリア · ${members}名`,
             roomCount: (members) => `· ${members}名`
           }
+        }
+
+        const statusObservedAt = new Map()
+        const statusSig = new Map()
+        let statusFeedPrimed = false
+        const RECENT_COLLAPSED_KEY = 'orca-pixel-office.recentCollapsed.v1'
+        let recentCollapsed = false
+        let recentQuery = ''
+        try {
+          recentCollapsed = localStorage.getItem(RECENT_COLLAPSED_KEY) === '1'
+        } catch {
+          recentCollapsed = false
+        }
+        const MINIMAP_COLLAPSED_KEY = 'orca-pixel-office.minimapCollapsed.v1'
+        let minimapCollapsed = false
+        try {
+          minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1'
+        } catch {
+          minimapCollapsed = false
         }
 
         let currentLocale = 'en'
@@ -1299,7 +1629,8 @@
             themeToggleBtn.textContent =
               currentThemeKey === 'warm' ? t('themeBtnToNight') : t('themeBtnToWarm')
           }
-          if (minimapWrap) minimapWrap.title = t('minimapTitle')
+          if (typeof applyMinimapCollapsed === 'function') applyMinimapCollapsed()
+          if (typeof renderRecentFeed === 'function') renderRecentFeed()
           if (zoomInBtn) zoomInBtn.title = t('zoomInTitle')
           if (zoomOutBtn) zoomOutBtn.title = t('zoomOutTitle')
           if (resetCamBtn) resetCamBtn.title = t('resetCamTitle')
@@ -1629,6 +1960,160 @@
           if (activeFilter === 'idle')
             return list.filter((m) => m.state === 'idle' || m.state === 'done')
           return list
+        }
+
+        // Latest character status changes. Seeded from sinceAt, then bumped when
+        // a later snapshot actually changes that person's state or task text.
+        function memberStatusSig(member) {
+          return `${member.state}|${(member.taskTitle || '').trim()}|${member.sinceAt || 0}`
+        }
+
+        function noteStatusUpdates(members) {
+          if (!statusFeedPrimed) {
+            if (!members.length) return
+            for (const member of members) statusSig.set(member.id, memberStatusSig(member))
+            statusFeedPrimed = true
+            return
+          }
+          const now = Date.now()
+          const alive = new Set()
+          for (const member of members) {
+            alive.add(member.id)
+            const sig = memberStatusSig(member)
+            const prev = statusSig.get(member.id)
+            statusSig.set(member.id, sig)
+            if (prev !== undefined && prev !== sig) statusObservedAt.set(member.id, now)
+          }
+          for (const id of [...statusSig.keys()]) {
+            if (!alive.has(id)) {
+              statusSig.delete(id)
+              statusObservedAt.delete(id)
+            }
+          }
+        }
+
+        function memberZoneTitle(member) {
+          const isBot =
+            Boolean(member.isBot) ||
+            (member.project && member.project.toLowerCase() === 'bots')
+          if (isBot) {
+            return (
+              (member.project && member.project.toLowerCase() !== 'bots' ? member.project : '') ||
+              member.workspaceName ||
+              member.name ||
+              'Bot'
+            ).trim()
+          }
+          return (member.project || member.workspaceName || member.name || t('otherProject')).trim()
+        }
+
+        function recentStatusText(member) {
+          const text = getMemberTaskText(member).replace(/\s+/g, ' ').trim()
+          const zone = memberZoneTitle(member)
+          if (!text || text === (member.name || '').trim() || text === zone) return taskStateLabel(member.state)
+          return text
+        }
+
+        function recentStatusRows() {
+          const q = recentQuery.trim().toLowerCase()
+          return (snapshot.members || [])
+            .map((member) => ({
+              member,
+              at: Math.max(member.sinceAt || 0, statusObservedAt.get(member.id) || 0)
+            }))
+            .filter((row) => {
+              if (!q) return true
+              const member = row.member
+              const hay = [
+                memberZoneTitle(member),
+                member.name,
+                member.workspaceName,
+                recentStatusText(member)
+              ]
+                .join(' ')
+                .toLowerCase()
+              return hay.includes(q)
+            })
+            .sort((a, b) => b.at - a.at)
+        }
+
+        function applyRecentCollapsed() {
+          const feed = document.getElementById('recentFeed')
+          const toggle = document.getElementById('recentFeedToggle')
+          if (feed) feed.classList.toggle('collapsed', recentCollapsed)
+          if (toggle) {
+            toggle.textContent = recentCollapsed ? '+' : '−'
+            toggle.title = recentCollapsed ? t('recentExpand') : t('recentCollapse')
+            toggle.setAttribute('aria-expanded', recentCollapsed ? 'false' : 'true')
+            toggle.setAttribute('aria-label', toggle.title)
+          }
+        }
+
+        function renderRecentFeed() {
+          const list = document.getElementById('recentFeedList')
+          const title = document.getElementById('recentFeedTitle')
+          if (!list) return
+          if (title) title.textContent = t('recentTitle')
+          const filter = document.getElementById('recentFilter')
+          if (filter && filter.placeholder !== t('recentFilter')) filter.placeholder = t('recentFilter')
+          applyRecentCollapsed()
+          list.replaceChildren()
+          const rows = recentStatusRows()
+          if (rows.length === 0) {
+            const empty = document.createElement('div')
+            empty.className = 'recent-empty'
+            empty.textContent = recentQuery.trim() ? t('recentNoMatch') : t('recentEmpty')
+            list.appendChild(empty)
+            return
+          }
+          for (const row of rows) {
+            const member = row.member
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            btn.className = 'recent-item' + (member.id === selectedId ? ' active' : '')
+            btn.title = t('recentGatherTitle')
+            const mark = document.createElement('span')
+            if (member.isBot && member.avatar) {
+              mark.className = `recent-avatar state-${member.state || 'idle'}`
+              if (member.avatarColor) mark.style.background = member.avatarColor
+              const img = document.createElement('img')
+              img.alt = ''
+              img.src = `mascots/${member.avatar}.webp`
+              mark.appendChild(img)
+            } else {
+              mark.className = `dot ${member.state || 'idle'}`
+            }
+            const name = document.createElement('span')
+            name.className = 'recent-name'
+            name.textContent = memberZoneTitle(member)
+            const time = document.createElement('span')
+            time.className = 'recent-time'
+            time.textContent = formatAgo(row.at)
+            const task = document.createElement('span')
+            task.className = 'recent-task'
+            task.textContent = recentStatusText(member)
+            btn.append(mark, name, time, task)
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation()
+              gatherOnMember(member.id)
+            })
+            list.appendChild(btn)
+          }
+        }
+
+        function gatherOnMember(memberId) {
+          const members = snapshot.members || []
+          if (!members.some((member) => member.id === memberId)) return
+          if (!getFilteredMembers().some((member) => member.id === memberId)) {
+            activeFilter = 'all'
+            document.querySelectorAll('.filter-btn').forEach((btn) => {
+              btn.classList.toggle('active', (btn.dataset.filter || 'all') === 'all')
+            })
+          }
+          selectedId = memberId
+          pendingFocusMemberId = memberId
+          renderDetailCard()
+          renderRecentFeed()
         }
 
         // ---- Group Members into Two Independent Floor Districts (Bots + Projects) ----
@@ -3005,8 +3490,23 @@
           renderMinimap(platforms, placedZones, vw, vh, T)
         }
 
+        function applyMinimapCollapsed() {
+          if (!minimapWrap) return
+          minimapWrap.classList.toggle('collapsed', minimapCollapsed)
+          const toggle = document.getElementById('minimapToggle')
+          const label = document.getElementById('minimapLabel')
+          if (label) label.textContent = t('minimapLabel')
+          if (toggle) {
+            toggle.textContent = minimapCollapsed ? '+' : '−'
+            toggle.title = minimapCollapsed ? t('minimapExpand') : t('minimapCollapse')
+            toggle.setAttribute('aria-expanded', minimapCollapsed ? 'false' : 'true')
+            toggle.setAttribute('aria-label', toggle.title)
+          }
+          minimapWrap.title = minimapCollapsed ? t('minimapExpand') : t('minimapTitle')
+        }
+
         function renderMinimap(platforms, placedZones, vw, vh, T) {
-          if (!minimapCanvas || !mctx) return
+          if (!minimapCanvas || !mctx || minimapCollapsed) return
           const dpr = window.devicePixelRatio || 1
           const mw = minimapWrap.clientWidth || 156
           const mh = minimapWrap.clientHeight || 118
@@ -3182,6 +3682,7 @@
         function applySnapshot(data) {
           snapshot = data
           const members = data.members || []
+          noteStatusUpdates(members)
           const nextFocusedWsId = data.focusedWorkspaceId || null
           const nextWorkingMembers = members.filter((m) => m.state === 'working')
           const newlyWorking = nextWorkingMembers.filter((m) => !prevWorkingIds.has(m.id))
@@ -3210,6 +3711,7 @@
           prevWorkingIds = new Set(nextWorkingMembers.map((m) => m.id))
           updateCounters()
           renderDetailCard()
+          renderRecentFeed()
         }
 
         async function fetchSnapshot() {
@@ -3716,10 +4218,12 @@
             if (hit) {
               selectedId = hit.id
               renderDetailCard()
+              renderRecentFeed()
               void focusSelected()
             } else {
               selectedId = null
               renderDetailCard()
+              renderRecentFeed()
             }
           }
         })
@@ -3784,9 +4288,56 @@
           lastBoundsKey = ''
         })
 
+        const minimapToggle = document.getElementById('minimapToggle')
+        if (minimapToggle) {
+          minimapToggle.addEventListener('mousedown', (ev) => {
+            ev.stopPropagation()
+          })
+          minimapToggle.addEventListener('click', (ev) => {
+            ev.stopPropagation()
+            minimapCollapsed = !minimapCollapsed
+            minimapDragging = false
+            try {
+              localStorage.setItem(MINIMAP_COLLAPSED_KEY, minimapCollapsed ? '1' : '0')
+            } catch {
+              // ignore storage errors
+            }
+            applyMinimapCollapsed()
+          })
+        }
+
+        const recentFilter = document.getElementById('recentFilter')
+        if (recentFilter) {
+          recentFilter.addEventListener('mousedown', (ev) => {
+            ev.stopPropagation()
+          })
+          recentFilter.addEventListener('keydown', (ev) => {
+            ev.stopPropagation()
+          })
+          recentFilter.addEventListener('input', () => {
+            recentQuery = recentFilter.value
+            renderRecentFeed()
+          })
+        }
+
+        const recentFeedToggle = document.getElementById('recentFeedToggle')
+        if (recentFeedToggle) {
+          recentFeedToggle.addEventListener('click', (ev) => {
+            ev.stopPropagation()
+            recentCollapsed = !recentCollapsed
+            try {
+              localStorage.setItem(RECENT_COLLAPSED_KEY, recentCollapsed ? '1' : '0')
+            } catch {
+              // ignore storage errors
+            }
+            applyRecentCollapsed()
+          })
+        }
+
         closeDetailBtn.addEventListener('click', () => {
           selectedId = null
           renderDetailCard()
+          renderRecentFeed()
         })
 
         focusBtn.addEventListener('click', () => {

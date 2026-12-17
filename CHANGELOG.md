@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.8 - 2026-12-17
+
+- **Recent updates:** A 70% transparent list of every character's latest status, with search, bot avatars, and a collapse control. Click a row to focus that character. The minimap uses the same transparency and can collapse too.
+- **最近更新：** 70% 透明的列表展示全部角色的最新状态，可搜索、显示 Bot 头像，并可收起。点击一行聚焦该角色。小地图同样 70% 透明，也可收起。
+- **最近の更新：** 全キャラクターの最新状態を 70% 透明のリストで表示。検索、ボットアバター、折りたたみに対応。行をクリックするとそのキャラクターに寄る。ミニマップも同じ透明度で折りたためる。
+
 ## 0.2.7 - 2026-12-17
 
 - **Store listing:** Updated the cover and first screenshot (bot avatars with mention and workspace links).
