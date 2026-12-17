@@ -4,6 +4,8 @@
 
 Pixel Office is an Orca plugin that visualizes Orca workspaces and agents in an isometric pixel-art scene. It reads workspace, agent, and session information from the Orca host, and supplements worker task titles and parent-child relationships with the local Orca CLI. The panel can filter status, show details, focus a terminal, or open a workspace.
 
+![Pixel Office bot avatars preview](preview-bot-avatars.jpg)
+
 ![Pixel Office dark mode preview](preview-dark.jpg)
 
 Dark mode view with multi-floor Bots and Projects zones, status filters, and minimap.

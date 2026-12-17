@@ -13,10 +13,15 @@
   "homepage": "https://github.com/wallowbear/orca-pixel-office#readme",
   "description": "2.5D Isometric Pixel Office — real-time visualization of all Orca Agents, Bots, and Workspaces with drag-to-pan, scroll-to-zoom, and one-click session focus.",
   "cover": {
-    "path": "preview-dark.jpg",
-    "alt": "Pixel Office 2.5D isometric dark mode view showing Orca workspaces, bots, and live agents"
+    "path": "preview-bot-avatars.jpg",
+    "alt": "Pixel Office showing bots with their own Orca mascot avatars"
   },
   "screenshots": [
+    {
+      "path": "preview-bot-avatars.jpg",
+      "caption": "Bots use their own Orca mascot avatars, so they match the Bots sidebar at a glance.",
+      "alt": "Pixel Office showing bots with their own Orca mascot avatars"
+    },
     {
       "path": "preview-dark.jpg",
       "caption": "2.5D Isometric Pixel Office in dark mode with multi-floor Bots and Projects zones, status filters, and minimap.",

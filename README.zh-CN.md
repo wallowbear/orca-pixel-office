@@ -4,6 +4,8 @@
 
 像素小办公室是一个 Orca 插件，用等距像素场景展示 Orca 工作区和 Agent 状态。插件从 Orca 主机读取工作区、Agent 和会话信息，并通过本机 Orca CLI 补充 worker 的任务标题及父子关系。面板支持筛选状态、查看详情、聚焦终端或打开工作区。
 
+![Pixel Office Bot 头像预览](preview-bot-avatars.jpg)
+
 ![像素小办公室深色主题预览](preview-dark.jpg)
 
 深色主题下的双层 Bots 与 Projects 区域、状态筛选及小地图视图。
