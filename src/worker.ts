@@ -369,6 +369,30 @@ function nestParentOf(
   return null
 }
 
+// One workspace keeps one seat id across idle and working. Extra agents keep
+// their own id, and a later terminal id must not replace the id they already have.
+const seatAliasByWorkspace = new Map<string, string>()
+const primarySeatKeyByWorkspace = new Map<string, string>()
+
+function canonicalSeatKey(
+  wsId: string,
+  ag: { terminalId?: string | null; sessionId?: string | null },
+  idx: number
+): string {
+  const aliases = [ag.sessionId, ag.terminalId, `idx:${idx}`].filter((v): v is string => Boolean(v))
+  let canon = ''
+  for (const alias of aliases) {
+    const hit = seatAliasByWorkspace.get(`${wsId}|${alias}`)
+    if (hit) {
+      canon = hit
+      break
+    }
+  }
+  if (!canon) canon = aliases[0] || `idx:${idx}`
+  for (const alias of aliases) seatAliasByWorkspace.set(`${wsId}|${alias}`, canon)
+  return canon
+}
+
 async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
   let focusedWorkspaceId: string | null = null
   try {
@@ -438,18 +462,42 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
     const botAv = isBot ? readBotAvatar(ws.path) : { avatar: null, avatarColor: null }
     const botName = (ws.name || '').trim() || 'Bot'
     const project = isBot ? botName : rawProject || ws.name
-    if (agents.length > 0) {
-      agents.forEach((ag, idx) => {
-        const psInfo =
-          (ag.sessionId ? psTitles.bySession.get(ag.sessionId) : undefined) ||
-          (ag.terminalId ? psTitles.byPane.get(ag.terminalId) : undefined) ||
-          psTitles.byTime.get(`${ws.id}|t:${ag.stateStartedAt}`) ||
-          (ws.path ? psTitles.byTime.get(`${ws.path}|t:${ag.stateStartedAt}`) : undefined)
+    const visibleAgents: {
+      ag: (typeof agents)[number]
+      idx: number
+      psInfo: PsAgentInfo | undefined
+      isSubagent: boolean
+      seatKey: string
+    }[] = []
+    agents.forEach((ag, idx) => {
+      const psInfo =
+        (ag.sessionId ? psTitles.bySession.get(ag.sessionId) : undefined) ||
+        (ag.terminalId ? psTitles.byPane.get(ag.terminalId) : undefined) ||
+        psTitles.byTime.get(`${ws.id}|t:${ag.stateStartedAt}`) ||
+        (ws.path ? psTitles.byTime.get(`${ws.path}|t:${ag.stateStartedAt}`) : undefined)
 
-        // Filter out internal/unlisted agents (e.g. completed "New messages" orchestration workers)
-        if (psInfo && psInfo.listed === false) return
+      // Filter out internal/unlisted agents (e.g. completed "New messages" orchestration workers)
+      if (psInfo && psInfo.listed === false) return
 
-        const isSubagent = Boolean(psInfo?.isSubagent) || Boolean(ag.task?.title)
+      // A task title means this person is working, not that they are a child agent.
+      const isSubagent = Boolean(psInfo?.isSubagent)
+      visibleAgents.push({
+        ag,
+        idx,
+        psInfo,
+        isSubagent,
+        seatKey: canonicalSeatKey(ws.id, ag, idx)
+      })
+    })
+
+    if (visibleAgents.length > 0) {
+      let primaryKey = primarySeatKeyByWorkspace.get(ws.id) || ''
+      if (!visibleAgents.some((v) => v.seatKey === primaryKey && !v.isSubagent)) {
+        const main = visibleAgents.find((v) => !v.isSubagent) || visibleAgents[0]
+        primaryKey = main.seatKey
+        primarySeatKeyByWorkspace.set(ws.id, primaryKey)
+      }
+      for (const { ag, idx, psInfo, isSubagent, seatKey } of visibleAgents) {
         const key = ag.terminalId ?? `${ws.id}#${idx}`
         const recent = recentOutcomes.get(key)
         const state = mapAgentState(ag.state, recent?.outcome)
@@ -485,7 +533,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         )
 
         const member: OfficeMember = {
-          id: `agent:${ws.id}:${ag.terminalId ?? idx}`,
+          id: seatKey === primaryKey ? `ws:${ws.id}` : `agent:${ws.id}:${seatKey}`,
           name: label,
           workspaceId: ws.id,
           workspaceName: ws.name,
@@ -517,7 +565,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         if (psInfo?.prompt) promptByMemberId.set(member.id, psInfo.prompt)
         if (psInfo?.paneKey) memberByPaneKey.set(psInfo.paneKey, member)
         if (psInfo?.orcaSessionId) memberByOrcaSession.set(psInfo.orcaSessionId, member)
-      })
+      }
     } else {
       const state = mapWorkspaceState(ws.status?.state)
       const rawWs = ws as Record<string, unknown>

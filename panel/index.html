@@ -1726,6 +1726,8 @@
         const PLATFORM_OFFSETS_KEY = 'orca-pixel-office.platformOffsets.v1'
         const PLATFORM_SIZES_KEY = 'orca-pixel-office.platformSizes.v1'
         const MEMBER_OFFSETS_KEY = 'orca-pixel-office.memberOffsets.v1'
+        const MEMBER_SLOTS_KEY = 'orca-pixel-office.memberSlots.v1'
+        const MEMBER_FIRST_SEEN_KEY = 'orca-pixel-office.memberFirstSeen.v1'
         const SIGNPOST_OFFSETS_KEY = 'orca-pixel-office.signpostOffsets.v1'
         const ROOM_PAD = 0.78
         let layoutUnlocked = false
@@ -1750,6 +1752,33 @@
         } catch {
           memberOffsets = {}
         }
+        // Seat and room anchors stay put when tasks enter or leave the stage.
+        const roomAnchors = new Map()
+        const memberSlots = new Map()
+        let memberFirstSeen = {}
+        try {
+          const savedSlots = localStorage.getItem(MEMBER_SLOTS_KEY)
+          const parsedSlots = savedSlots ? JSON.parse(savedSlots) : null
+          if (parsedSlots && typeof parsedSlots === 'object') {
+            for (const [id, slot] of Object.entries(parsedSlots)) {
+              if (!slot || typeof slot !== 'object') continue
+              const col = Number(slot.col)
+              const row = Number(slot.row)
+              if (!slot.roomId || !Number.isInteger(col) || !Number.isInteger(row)) continue
+              memberSlots.set(id, { roomId: String(slot.roomId), col, row })
+            }
+          }
+        } catch {
+          memberSlots.clear()
+        }
+        try {
+          const savedSeen = localStorage.getItem(MEMBER_FIRST_SEEN_KEY)
+          const parsedSeen = savedSeen ? JSON.parse(savedSeen) : null
+          if (parsedSeen && typeof parsedSeen === 'object') memberFirstSeen = parsedSeen
+        } catch {
+          memberFirstSeen = {}
+        }
+        const platformAnchors = new Map()
         let signpostOffsets = {}
         try {
           const savedSignposts = localStorage.getItem(SIGNPOST_OFFSETS_KEY)
@@ -1787,6 +1816,49 @@
           } catch {
             // ignore storage errors
           }
+        }
+
+        function saveMemberSlots() {
+          try {
+            localStorage.setItem(MEMBER_SLOTS_KEY, JSON.stringify(Object.fromEntries(memberSlots)))
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        function saveMemberFirstSeen() {
+          try {
+            localStorage.setItem(MEMBER_FIRST_SEEN_KEY, JSON.stringify(memberFirstSeen))
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        // Remember who arrived first. A new session must take an empty seat
+        // instead of inheriting the seat of someone already on the floor.
+        function noteMemberArrivals(members) {
+          const alive = new Set(members.map((m) => m.id))
+          let changed = false
+          for (const id of Object.keys(memberFirstSeen)) {
+            if (!alive.has(id)) {
+              delete memberFirstSeen[id]
+              changed = true
+            }
+          }
+          for (const member of members) {
+            if (memberFirstSeen[member.id] != null) continue
+            const at = Number(member.sinceAt)
+            memberFirstSeen[member.id] = Number.isFinite(at) && at > 0 ? at : Date.now()
+            changed = true
+          }
+          if (changed) saveMemberFirstSeen()
+        }
+
+        function compareSeatSeniority(a, b) {
+          const as = Number(memberFirstSeen[a.id]) || Number(a.sinceAt) || 0
+          const bs = Number(memberFirstSeen[b.id]) || Number(b.sinceAt) || 0
+          if (as !== bs) return as - bs
+          return String(a.id || '').localeCompare(String(b.id || ''))
         }
 
         function saveSignpostOffsets() {
@@ -2408,44 +2480,171 @@
             return Math.max(2.75, deskRows * 1.9 + 0.65)
           }
 
+          const aliveIds = new Set((snapshot.members || []).map((m) => m.id))
+          let slotsChanged = false
+          // The workspace owner keeps id ws:<id> while working. If an older
+          // snapshot stored that person as agent:<id>:..., keep their seat.
+          for (const member of snapshot.members || []) {
+            if (!member.id || !member.id.startsWith('ws:') || memberSlots.has(member.id)) continue
+            const prefix = `agent:${member.id.slice(3)}:`
+            const orphans = [...memberSlots.keys()].filter(
+              (key) => key.startsWith(prefix) && !aliveIds.has(key)
+            )
+            if (orphans.length !== 1) continue
+            const oldId = orphans[0]
+            memberSlots.set(member.id, memberSlots.get(oldId))
+            memberSlots.delete(oldId)
+            if (memberOffsets[oldId] && !memberOffsets[member.id]) {
+              memberOffsets[member.id] = memberOffsets[oldId]
+              delete memberOffsets[oldId]
+              saveMemberOffsets()
+            }
+            if (memberFirstSeen[oldId] != null && memberFirstSeen[member.id] == null) {
+              memberFirstSeen[member.id] = memberFirstSeen[oldId]
+              delete memberFirstSeen[oldId]
+              saveMemberFirstSeen()
+            }
+            slotsChanged = true
+          }
+          for (const id of [...memberSlots.keys()]) {
+            if (!aliveIds.has(id)) {
+              memberSlots.delete(id)
+              slotsChanged = true
+            }
+          }
+          noteMemberArrivals(snapshot.members || [])
+
+          const nextRoomSpot = (known) => {
+            const rows = []
+            for (const a of known) {
+              let row = rows.find((r) => Math.abs(r.ly - a.ly) < 0.2)
+              if (!row) {
+                row = { ly: a.ly, left: false, right: false, h: 0 }
+                rows.push(row)
+              }
+              if (a.side === 'right') row.right = true
+              else row.left = true
+              row.h = Math.max(row.h, a.reservedH || 2.75)
+            }
+            rows.sort((a, b) => a.ly - b.ly)
+            for (const row of rows) {
+              if (!row.left) return { lx: LEFT_X, ly: row.ly, side: 'left' }
+              if (!row.right) return { lx: RIGHT_X, ly: row.ly, side: 'right' }
+            }
+            const floor = rows.reduce(
+              (max, row) => Math.max(max, row.ly + row.h + ROW_GAP),
+              HEADER_PAD
+            )
+            return { lx: LEFT_X, ly: floor, side: 'left' }
+          }
+
+          const nextFreeSeat = (claimed) => {
+            for (let row = 0; row < 40; row++) {
+              for (let col = 0; col < 2; col++) {
+                if (!claimed.has(`${col}:${row}`)) return { col, row }
+              }
+            }
+            return { col: claimed.size % 2, row: Math.floor(claimed.size / 2) }
+          }
+
+          // Keep whoever sat down first. People stacked on that cell take the
+          // next empty seat inside the same zone.
+          const assignRoomSlots = (room) => {
+            const ordered = [...room.members].sort(compareSeatSeniority)
+            const claimed = new Set()
+            const waiting = []
+            let maxRow = 0
+            for (const member of ordered) {
+              const slot = memberSlots.get(member.id)
+              const key = slot && slot.roomId === room.id ? `${slot.col}:${slot.row}` : ''
+              if (key && !claimed.has(key)) {
+                claimed.add(key)
+                maxRow = Math.max(maxRow, slot.row)
+              } else {
+                waiting.push(member)
+              }
+            }
+            for (const member of waiting) {
+              const picked = nextFreeSeat(claimed)
+              memberSlots.set(member.id, { roomId: room.id, col: picked.col, row: picked.row })
+              claimed.add(`${picked.col}:${picked.row}`)
+              maxRow = Math.max(maxRow, picked.row)
+              slotsChanged = true
+            }
+            const anchor = roomAnchors.get(room.id)
+            if (anchor) {
+              const h = Math.max(2.75, (maxRow + 1) * 1.9 + 0.65)
+              anchor.reservedH = Math.max(anchor.reservedH || 0, h)
+            }
+          }
+
+          const ensureRoomAnchors = (platformId, groupRooms) => {
+            const platformKnown = [...roomAnchors.values()].filter((anchor) => anchor.platformId === platformId)
+            const missing = groupRooms.filter((room) => roomAnchors.get(room.id)?.platformId !== platformId)
+            if (platformKnown.length === 0) {
+              let innerY = HEADER_PAD
+              for (let i = 0; i < groupRooms.length; i += 2) {
+                const left = groupRooms[i]
+                const right = groupRooms[i + 1] || null
+                const leftH = calcRoomH(left)
+                const rightH = right ? calcRoomH(right) : 0
+                const rowH = Math.max(leftH, rightH)
+                roomAnchors.set(left.id, {
+                  platformId,
+                  lx: LEFT_X,
+                  ly: innerY,
+                  side: 'left',
+                  reservedH: rowH
+                })
+                if (right) {
+                  roomAnchors.set(right.id, {
+                    platformId,
+                    lx: RIGHT_X,
+                    ly: innerY,
+                    side: 'right',
+                    reservedH: rowH
+                  })
+                }
+                innerY += rowH + ROW_GAP
+              }
+              for (const room of groupRooms) assignRoomSlots(room)
+              return
+            }
+            for (const room of groupRooms) {
+              if (roomAnchors.get(room.id)?.platformId === platformId) assignRoomSlots(room)
+            }
+            for (const room of missing) {
+              const spot = nextRoomSpot(
+                [...roomAnchors.values()].filter((anchor) => anchor.platformId === platformId)
+              )
+              roomAnchors.set(room.id, {
+                platformId,
+                lx: spot.lx,
+                ly: spot.ly,
+                side: spot.side,
+                reservedH: calcRoomH(room)
+              })
+              assignRoomSlots(room)
+            }
+          }
+
           const platforms = []
           const placedZones = []
 
           const buildPlatform = (id, label, isBot, groupRooms) => {
-            let innerY = HEADER_PAD
+            ensureRoomAnchors(id, groupRooms)
             const platformRooms = []
 
-            for (let i = 0; i < groupRooms.length; i += 2) {
-              const rLeft = groupRooms[i]
-              const rRight = groupRooms[i + 1] || null
-
-              const leftH = calcRoomH(rLeft)
-              const rightH = rRight ? calcRoomH(rRight) : 0
-              const rowH = Math.max(leftH, rightH)
-
-              const leftZone = {
-                ...rLeft,
-                side: 'left',
-                gx: LEFT_X,
-                gy: innerY,
+            for (const room of groupRooms) {
+              const anchor = roomAnchors.get(room.id)
+              platformRooms.push({
+                ...room,
+                side: anchor.side,
+                gx: anchor.lx,
+                gy: anchor.ly,
                 gw: ROOM_W,
-                gh: leftH
-              }
-              platformRooms.push(leftZone)
-
-              if (rRight) {
-                const rightZone = {
-                  ...rRight,
-                  side: 'right',
-                  gx: RIGHT_X,
-                  gy: innerY,
-                  gw: ROOM_W,
-                  gh: rightH
-                }
-                platformRooms.push(rightZone)
-              }
-
-              innerY += rowH + ROW_GAP
+                gh: Math.max(anchor.reservedH || 0, calcRoomH(room))
+              })
             }
 
             const totalMembers = groupRooms.reduce((sum, r) => sum + r.members.length, 0)
@@ -2457,7 +2656,11 @@
                 ).length,
               0
             )
-            const gh = Math.max(3.6, Math.ceil((innerY - ROW_GAP + BOTTOM_PAD) * 2) / 2)
+            const contentBottom = platformRooms.reduce(
+              (max, room) => Math.max(max, room.gy + room.gh),
+              HEADER_PAD
+            )
+            const gh = Math.max(3.6, Math.ceil((contentBottom + BOTTOM_PAD) * 2) / 2)
 
             return {
               id,
@@ -2496,6 +2699,8 @@
             platforms.push(projPlatform)
           }
 
+          if (slotsChanged) saveMemberSlots()
+
           // Fallback empty platform when filter yields 0 members
           if (platforms.length === 0) {
             platforms.push({
@@ -2514,6 +2719,24 @@
 
           // Apply persisted manual drag offsets, dynamic member positions, dynamic room bounding boxes & custom sizes per platform
           for (const p of platforms) {
+            if (p.id !== 'empty') {
+              if (!platformAnchors.has(p.id)) {
+                platformAnchors.set(p.id, { gx: p.gx, gy: p.gy })
+              } else {
+                const anchor = platformAnchors.get(p.id)
+                const dx = anchor.gx - p.gx
+                const dy = anchor.gy - p.gy
+                if (dx || dy) {
+                  p.gx += dx
+                  p.gy += dy
+                  for (const r of p.rooms) {
+                    r.gx += dx
+                    r.gy += dy
+                  }
+                }
+              }
+            }
+
             const off = platformOffsets[p.id]
             const dgx = off && off.dgx ? Number(off.dgx) || 0 : 0
             const dgy = off && off.dgy ? Number(off.dgy) || 0 : 0
@@ -2534,30 +2757,69 @@
               r.baseGw = r.gw
               r.baseGh = r.gh
 
-              const stableMembers = [...r.members].sort((a, b) =>
-                String(a.id || '').localeCompare(String(b.id || ''))
-              )
+              const stableMembers = [...r.members].sort(compareSeatSeniority)
               const subCols = [r.baseGx + 0.45, r.baseGx + 2.38]
               const placedMembers = []
+              const claimedSeats = new Set()
+              const occupied = []
 
-              stableMembers.forEach((member, idx) => {
-                const col = idx % 2
-                const row = Math.floor(idx / 2)
-                const deskGx = subCols[col]
-                const deskGy = r.baseGy + 0.46 + row * 1.9
-                const baseGx = deskGx + 0.64
-                const baseGy = deskGy + 1.38
+              const seatPoint = (slot) => {
+                const deskGx = subCols[slot.col] ?? subCols[slot.col % 2]
+                const deskGy = r.baseGy + 0.46 + slot.row * 1.9
+                return { baseGx: deskGx + 0.64, baseGy: deskGy + 1.38 }
+              }
+
+              const overlaps = (gx, gy) =>
+                occupied.some((pt) => Math.abs(pt.gx - gx) < 0.75 && Math.abs(pt.gy - gy) < 0.75)
+
+              stableMembers.forEach((member) => {
+                let slot = memberSlots.get(member.id)
+                if (!slot || slot.roomId !== r.id) {
+                  slot = { roomId: r.id, ...nextFreeSeat(claimedSeats) }
+                  memberSlots.set(member.id, slot)
+                  slotsChanged = true
+                }
+                let key = `${slot.col}:${slot.row}`
+                if (claimedSeats.has(key)) {
+                  slot = { roomId: r.id, ...nextFreeSeat(claimedSeats) }
+                  memberSlots.set(member.id, slot)
+                  key = `${slot.col}:${slot.row}`
+                  slotsChanged = true
+                }
+                claimedSeats.add(key)
+
+                let point = seatPoint(slot)
                 const mOff = memberOffsets[member.id]
-                const mdgx = mOff ? Number(mOff.dgx) || 0 : 0
-                const mdgy = mOff ? Number(mOff.dgy) || 0 : 0
+                let mdgx = mOff ? Number(mOff.dgx) || 0 : 0
+                let mdgy = mOff ? Number(mOff.dgy) || 0 : 0
+                if (overlaps(point.baseGx + mdgx, point.baseGy + mdgy)) {
+                  if (mdgx || mdgy) {
+                    delete memberOffsets[member.id]
+                    saveMemberOffsets()
+                    mdgx = 0
+                    mdgy = 0
+                  }
+                  if (overlaps(point.baseGx, point.baseGy)) {
+                    claimedSeats.delete(key)
+                    slot = { roomId: r.id, ...nextFreeSeat(claimedSeats) }
+                    memberSlots.set(member.id, slot)
+                    key = `${slot.col}:${slot.row}`
+                    claimedSeats.add(key)
+                    point = seatPoint(slot)
+                    slotsChanged = true
+                  }
+                }
+                const gx = point.baseGx + mdgx
+                const gy = point.baseGy + mdgy
+                occupied.push({ gx, gy })
                 placedMembers.push({
                   member,
                   seated: true,
-                  idx,
-                  baseGx,
-                  baseGy,
-                  gx: baseGx + mdgx,
-                  gy: baseGy + mdgy
+                  idx: slot.row * 2 + slot.col,
+                  baseGx: point.baseGx,
+                  baseGy: point.baseGy,
+                  gx,
+                  gy
                 })
               })
 

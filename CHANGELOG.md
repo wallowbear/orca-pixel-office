@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.11 - 2026-12-17
+
+- **Seats:** Adding or removing a task leaves everyone else where they are. A new character takes an empty seat in their own area, or a new row in that area. A new area is placed beside or after the existing ones. A workspace keeps the same seat when it switches between idle and working.
+- **座位：** 任务加入或离开时，其他人留在原地。新人补进自己区域内的空位，满了才在这块区域加一排。新区域排在现有区域旁边或后面。同一个工作区在待命和忙碌之间保持同一个座位。
+- **座席：** タスクの追加や削除で、ほかの人物は動かない。新しい人物は自分の区画の空きに入り、満席ならその区画に列を足す。新しい区画は既存の横か後ろに置く。ワークスペースは待機と作業中の切り替えでも同じ座席を保つ。
+
 ## 0.2.10 - 2026-12-17
 
 - **Status filter:** Clicking Busy, Needs you, or Idle keeps everyone in place. Matching characters and their whiteboards stay fully visible and draw on top inside their own zone. Everyone else, including their whiteboards, drops to 20% opacity. All restores the previous look. Signposts do not change.
