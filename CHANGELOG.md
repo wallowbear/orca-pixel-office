@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.4 - 2026-12-17
+
+- **License:** Relicensed from MIT to Apache-2.0.
+- **开源协议：** 由 MIT 改为 Apache-2.0。
+- **ライセンス：** MIT から Apache-2.0 に変更。
+
 ## 0.2.3 - 2026-12-17
 
 - **Bot avatars:** Bots now use their own Orca mascot avatar (and color) as their head in the office.
