@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.7 - 2026-12-17
+
+- **Store listing:** Updated the cover and first screenshot (bot avatars with mention and workspace links).
+- **商店展示：** 更新封面与首张截图（Bot 头像、@ 连线与工作区连线）。
+- **ストア表示：** カバーと1枚目のスクリーンショットを更新（ボットアバター、メンション線、ワークスペース線）。
+
 ## 0.2.6 - 2026-12-17
 
 - **Store listing:** New cover and first screenshot showing bots with their own Orca avatars.
