@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.6 - 2026-12-17
+
+- **Store listing:** New cover and first screenshot showing bots with their own Orca avatars.
+- **商店展示：** 新封面与首张截图，展示使用自身头像的 Bot。
+- **ストア表示：** 自身のアバターを使うボットを示す新しいカバーと1枚目のスクリーンショット。
+
 ## 0.2.5 - 2026-12-17
 
 - **Links:** A solid line joins nested workspaces while they stay together, with dots at both ends. @mentioning a bot draws an arrow toward that bot. Nested workspace characters are smaller than their parent workspace.
