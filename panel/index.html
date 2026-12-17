@@ -636,6 +636,135 @@
         color: var(--idle);
       }
 
+      .history-btn {
+        flex-shrink: 0;
+        border: 1px solid var(--border);
+        background: rgba(110, 146, 184, 0.14);
+        color: var(--fg);
+        border-radius: 3px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        font-family: inherit;
+        cursor: pointer;
+        line-height: 1.4;
+      }
+
+      .history-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .history-btn.hidden {
+        display: none;
+      }
+
+      .history-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(15, 23, 42, 0.45);
+        padding: 16px;
+      }
+
+      .history-overlay.open {
+        display: flex;
+      }
+
+      .history-dialog {
+        width: min(420px, 100%);
+        max-height: min(520px, 100%);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel, var(--bg));
+        color: var(--fg);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+      }
+
+      .history-dialog-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .history-dialog-title {
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .history-dialog-sub {
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--muted, #94a3b8);
+      }
+
+      .history-list {
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-height: 48px;
+      }
+
+      .history-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        text-align: left;
+        border: 1px solid var(--border);
+        background: rgba(128, 128, 128, 0.06);
+        color: inherit;
+        border-radius: 6px;
+        padding: 8px;
+        font-family: inherit;
+      }
+
+      .history-row-content {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .history-resume-btn {
+        flex-shrink: 0;
+        border: 1px solid var(--border);
+        background: rgba(110, 146, 184, 0.14);
+        color: var(--fg);
+        border-radius: 4px;
+        padding: 3px 7px;
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .history-resume-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+      .history-row-title {
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .history-row-meta {
+        margin-top: 3px;
+        font-size: 11px;
+        color: var(--muted, #94a3b8);
+      }
+
+      .history-empty {
+        font-size: 12px;
+        color: var(--muted, #94a3b8);
+        padding: 8px 2px;
+      }
+
       .detail-task {
         font-size: 12px;
         color: var(--fg);
@@ -885,6 +1014,7 @@
           <div class="detail-title-wrap">
             <span class="detail-name" id="detailName">-</span>
             <span class="badge idle" id="detailBadge">Idle</span>
+            <button type="button" class="history-btn hidden" id="historyBtn">History</button>
           </div>
           <button class="icon-btn" id="closeDetailBtn">✕</button>
         </div>
@@ -892,6 +1022,19 @@
         <div class="detail-meta" id="detailMeta"></div>
         <div class="detail-actions">
           <button class="primary-btn" id="focusBtn">⚡ Focus / Jump to Session</button>
+        </div>
+      </div>
+
+      <div class="history-overlay" id="historyOverlay">
+        <div class="history-dialog" role="dialog" aria-modal="true">
+          <div class="history-dialog-head">
+            <div>
+              <div class="history-dialog-title" id="historyModalTitle">Agent Session History</div>
+              <div class="history-dialog-sub" id="historyModalSub"></div>
+            </div>
+            <button class="icon-btn" id="historyModalClose" type="button">✕</button>
+          </div>
+          <div class="history-list" id="historyList"></div>
         </div>
       </div>
 
@@ -936,6 +1079,7 @@
         const detailTask = document.getElementById('detailTask')
         const detailMeta = document.getElementById('detailMeta')
         const focusBtn = document.getElementById('focusBtn')
+        const historyBtn = document.getElementById('historyBtn')
         const closeDetailBtn = document.getElementById('closeDetailBtn')
         const refreshBtn = document.getElementById('refreshBtn')
         const langSelect = document.getElementById('langSelect')
@@ -993,6 +1137,18 @@
             focusBtn: '⚡ Focus / Jump to Session',
             focusBtnLoading: 'Jumping...',
             focusBtnFocused: '✓ Focused',
+            historyBtn: 'History',
+            historyBtnTitle: "Show this bot's chats",
+            historyHome: 'Home',
+            historyModalEmptyBot: 'This bot has no chats',
+            historyBtnProjectTitle: "Show this project's session history",
+            historyModalTitle: 'Agent Session History',
+            historyModalEmpty: 'No sessions in this workspace',
+            historyModalLoading: 'Loading...',
+            historyModalMessages: (n) => `${n} messages`,
+            historyBtnLoading: 'Opening...',
+            historyResume: 'Continue task',
+            historyFocus: 'Focus',
             hintText: 'Drag to pan · Scroll to zoom · Click agent to jump',
             resetConfirmTitle: 'Arrange Agents & Signposts',
             resetConfirmMessage:
@@ -1020,6 +1176,7 @@
             emptyFiltered: 'No agents match the current filter',
             errorFetch: (msg) => `Failed to load Orca status: ${msg}`,
             errorFocus: (msg) => `Failed to focus: ${msg}`,
+            errorHistory: (msg) => `Failed to open history: ${msg}`,
             agoSec: (n) => `${n}s ago`,
             agoMin: (n) => `${n}m ago`,
             agoHr: (n) => `${n}h ago`,
@@ -1063,6 +1220,18 @@
             focusBtn: '⚡ 聚焦 / 跳转会话',
             focusBtnLoading: '跳转中...',
             focusBtnFocused: '✓ 已聚焦',
+            historyBtn: '历史任务',
+            historyBtnTitle: '查看这个 bot 的历史会话',
+            historyHome: '主聊天',
+            historyModalEmptyBot: '这个 bot 还没有会话',
+            historyBtnProjectTitle: '查看这个项目的会话历史',
+            historyModalTitle: '智能体会话历史',
+            historyModalEmpty: '这个工作区还没有会话',
+            historyModalLoading: '加载中...',
+            historyModalMessages: (n) => `${n} 条消息`,
+            historyBtnLoading: '打开中...',
+            historyResume: '继续任务',
+            historyFocus: '聚焦',
             hintText: '拖拽平移 · 滚轮缩放 · 点击小人跳转会话',
             resetConfirmTitle: '整理排列小人与立牌',
             resetConfirmMessage:
@@ -1090,6 +1259,7 @@
             emptyFiltered: '当前筛选下没有小人',
             errorFetch: (msg) => `读取 Orca 状态失败: ${msg}`,
             errorFocus: (msg) => `跳转失败: ${msg}`,
+            errorHistory: (msg) => `打开历史任务失败: ${msg}`,
             agoSec: (n) => `${n}s 前`,
             agoMin: (n) => `${n}m 前`,
             agoHr: (n) => `${n}h 前`,
@@ -1136,6 +1306,18 @@
             focusBtn: '⚡ フォーカス / セッションへ移動',
             focusBtnLoading: '移動中...',
             focusBtnFocused: '✓ フォーカス済み',
+            historyBtn: '履歴',
+            historyBtnTitle: 'このボットのチャット履歴を表示',
+            historyHome: 'ホーム',
+            historyModalEmptyBot: 'このボットにチャットはありません',
+            historyBtnProjectTitle: 'このプロジェクトのセッション履歴を表示',
+            historyModalTitle: 'セッション履歴',
+            historyModalEmpty: 'このワークスペースにセッションはありません',
+            historyModalLoading: '読み込み中...',
+            historyModalMessages: (n) => `${n} 件のメッセージ`,
+            historyBtnLoading: '開いています...',
+            historyResume: 'タスクを続ける',
+            historyFocus: 'フォーカス',
             hintText: 'ドラッグで移動 · スクロールで拡大縮小 · クリックでセッションへ',
             resetConfirmTitle: 'エージェントと立て札を整列',
             resetConfirmMessage:
@@ -1163,6 +1345,7 @@
             emptyFiltered: '現在のフィルターに一致するエージェントはいません',
             errorFetch: (msg) => `Orca の状態取得に失敗しました: ${msg}`,
             errorFocus: (msg) => `フォーカスに失敗しました: ${msg}`,
+            errorHistory: (msg) => `履歴を開けませんでした: ${msg}`,
             agoSec: (n) => `${n}秒前`,
             agoMin: (n) => `${n}分前`,
             agoHr: (n) => `${n}時間前`,
@@ -1635,6 +1818,12 @@
           if (zoomOutBtn) zoomOutBtn.title = t('zoomOutTitle')
           if (resetCamBtn) resetCamBtn.title = t('resetCamTitle')
           if (focusBtn) focusBtn.textContent = t('focusBtn')
+          if (historyBtn && historyBtn.dataset.busy !== '1') {
+            historyBtn.textContent = t('historyBtn')
+            const selected = (snapshot.members || []).find((m) => m.id === selectedId)
+            historyBtn.title =
+              selected && !selected.isBot ? t('historyBtnProjectTitle') : t('historyBtnTitle')
+          }
           updateLockButton()
           if (typeof updateCounters === 'function') updateCounters()
           if (typeof renderDetailCard === 'function') renderDetailCard()
@@ -2417,6 +2606,13 @@
           detailName.textContent = member.name
           detailBadge.textContent = stateLabel(member.state)
           detailBadge.className = `badge ${member.state}`
+          if (historyBtn) {
+            historyBtn.classList.remove('hidden')
+            if (historyBtn.dataset.busy !== '1') {
+              historyBtn.textContent = t('historyBtn')
+              historyBtn.title = member.isBot ? t('historyBtnTitle') : t('historyBtnProjectTitle')
+            }
+          }
           detailTask.textContent = member.taskTitle || t('taskEmpty')
 
           const metaParts = []
@@ -4343,6 +4539,269 @@
         focusBtn.addEventListener('click', () => {
           void focusSelected()
         })
+
+        const historyOverlay = document.getElementById('historyOverlay')
+        const historyList = document.getElementById('historyList')
+        const historyModalTitle = document.getElementById('historyModalTitle')
+        const historyModalSub = document.getElementById('historyModalSub')
+        const historyModalClose = document.getElementById('historyModalClose')
+
+        function closeProjectHistory() {
+          if (historyOverlay) historyOverlay.classList.remove('open')
+        }
+
+        function sameTaskText(task, text) {
+          const left = (task || '').replace(/\s+/g, ' ').trim()
+          const right = (text || '').replace(/\s+/g, ' ').trim()
+          if (!left || !right) return false
+          return left === right || left.startsWith(right) || right.startsWith(left)
+        }
+
+        function memberOnFloor(session, member) {
+          const members = snapshot.members || []
+          const byLink = members.find((candidate) => {
+            if (session.sessionId && candidate.sessionId === session.sessionId) return true
+            return Boolean(session.terminalId && candidate.terminalId === session.terminalId)
+          })
+          if (byLink) return byLink
+          const title = (session.title || '').trim()
+          const preview = (session.preview || '').trim()
+          const titled = members.filter(
+            (candidate) =>
+              sameTaskText(candidate.taskTitle, title) || sameTaskText(candidate.taskTitle, preview)
+          )
+          if (titled.length === 1) return titled[0]
+          if (!member || !members.some((candidate) => candidate.id === member.id)) return null
+          const live = members.find((candidate) => candidate.id === member.id)
+          const samePerson =
+            (session.sessionId && member.sessionId === session.sessionId) ||
+            (session.terminalId && member.terminalId === session.terminalId) ||
+            sameTaskText(member.taskTitle, title) ||
+            sameTaskText(member.taskTitle, preview)
+          return samePerson ? live : null
+        }
+
+        function appendGatherButton(row, person) {
+          const focus = document.createElement('button')
+          focus.type = 'button'
+          focus.className = 'history-resume-btn'
+          focus.textContent = t('historyFocus')
+          focus.addEventListener('click', (event) => {
+            event.stopPropagation()
+            closeProjectHistory()
+            gatherOnMember(person.id)
+          })
+          row.appendChild(focus)
+        }
+
+        function renderSessionRows(sessions, kind, member) {
+          if (!historyList) return
+          historyList.textContent = ''
+          if (!sessions.length) {
+            const empty = document.createElement('div')
+            empty.className = 'history-empty'
+            empty.textContent = t(kind === 'bot' ? 'historyModalEmptyBot' : 'historyModalEmpty')
+            historyList.appendChild(empty)
+            return
+          }
+          for (const session of sessions) {
+            const row = document.createElement('div')
+            row.className = 'history-row'
+            const content = document.createElement('div')
+            content.className = 'history-row-content'
+            const title = document.createElement('div')
+            title.className = 'history-row-title'
+            title.textContent = session.home
+              ? t('historyHome')
+              : session.title || session.agent || session.sessionId
+            const meta = document.createElement('div')
+            meta.className = 'history-row-meta'
+            const parts = []
+            if (session.preview) parts.push(session.preview)
+            if (session.agent) parts.push(session.agent)
+            if (typeof session.messageCount === 'number') {
+              parts.push(t('historyModalMessages', session.messageCount))
+            }
+            if (session.running) parts.push(stateLabel('working'))
+            const ago = formatAgo(session.updatedAt)
+            if (ago) parts.push(ago)
+            meta.textContent = parts.join(' · ')
+            content.appendChild(title)
+            content.appendChild(meta)
+            row.appendChild(content)
+            const floorMember = memberOnFloor(session, member)
+            const projectCanResume = kind === 'project' && !floorMember && session.resumable && !session.open
+            if (floorMember) appendGatherButton(row, floorMember)
+            if (kind === 'project' && projectCanResume) {
+              const resume = document.createElement('button')
+              resume.type = 'button'
+              resume.className = 'history-resume-btn'
+              resume.textContent = t('historyResume')
+              resume.addEventListener('click', async (event) => {
+                event.stopPropagation()
+                resume.disabled = true
+                try {
+                  const result = await orca.plugin.request('office.openProjectSession', {
+                    workspaceId: member.workspaceId,
+                    sessionId: session.sessionId,
+                    agent: session.agent,
+                    terminalId: session.terminalId
+                  })
+                  if (!result || result.ok === false) throw new Error(result?.mode || 'unavailable')
+                  await fetchSnapshot()
+                  await openProjectHistory(member, { sessionId: session.sessionId, terminalId: result.terminalId })
+                } catch (err) {
+                  resume.disabled = false
+                  showError(t('errorHistory', err?.message || String(err)))
+                }
+              })
+              row.appendChild(resume)
+            }
+            if (kind === 'bot' && session.open === false && !floorMember) {
+              const resume = document.createElement('button')
+              resume.type = 'button'
+              resume.className = 'history-resume-btn'
+              resume.textContent = t('historyResume')
+              resume.addEventListener('click', async (event) => {
+                event.stopPropagation()
+                resume.disabled = true
+                try {
+                  const result = await orca.plugin.request('office.openBotChat', {
+                    botName: member.project || member.workspaceName || member.name,
+                    sessionId: session.sessionId
+                  })
+                  if (!result || result.ok === false) throw new Error(result?.mode || 'unknown')
+                  const updated = await orca.plugin.request('office.listBotChats', {
+                    botName: member.project || member.workspaceName || member.name
+                  })
+                  renderSessionRows(Array.isArray(updated?.sessions) ? updated.sessions : [], 'bot', member)
+                  await fetchSnapshot()
+                } catch (err) {
+                  resume.disabled = false
+                  showError(t('errorHistory', err?.message || String(err)))
+                }
+              })
+              row.appendChild(resume)
+            }
+            historyList.appendChild(row)
+          }
+        }
+
+        async function openBotHistory(member) {
+          if (!historyOverlay || !historyList) return
+          if (historyModalTitle) historyModalTitle.textContent = t('historyModalTitle')
+          if (historyModalSub) {
+            historyModalSub.textContent = member.project || member.workspaceName || member.name || ''
+          }
+          historyList.textContent = ''
+          const loading = document.createElement('div')
+          loading.className = 'history-empty'
+          loading.textContent = t('historyModalLoading')
+          historyList.appendChild(loading)
+          historyOverlay.classList.add('open')
+          try {
+            const res = await orca.plugin.request('office.listBotChats', {
+              botName: member.project || member.workspaceName || member.name
+            })
+            if (!res || res.ok === false) {
+              historyList.textContent = ''
+              const empty = document.createElement('div')
+              empty.className = 'history-empty'
+              empty.textContent = t('errorHistory', res?.mode || 'none')
+              historyList.appendChild(empty)
+              return
+            }
+            renderSessionRows(Array.isArray(res.sessions) ? res.sessions : [], 'bot', member)
+          } catch (err) {
+            historyList.textContent = ''
+            const empty = document.createElement('div')
+            empty.className = 'history-empty'
+            empty.textContent = t('errorHistory', err?.message || String(err))
+            historyList.appendChild(empty)
+          }
+        }
+
+        async function openProjectHistory(member, openedSession) {
+          if (!historyOverlay || !historyList) return
+          if (historyModalTitle) historyModalTitle.textContent = t('historyModalTitle')
+          if (historyModalSub) {
+            historyModalSub.textContent = member.project || member.workspaceName || member.name || ''
+          }
+          historyList.textContent = ''
+          const loading = document.createElement('div')
+          loading.className = 'history-empty'
+          loading.textContent = t('historyModalLoading')
+          historyList.appendChild(loading)
+          historyOverlay.classList.add('open')
+          try {
+            const res = await orca.plugin.request('office.listProjectSessions', {
+              workspaceId: member.workspaceId
+            })
+            if (!res || res.ok === false) {
+              historyList.textContent = ''
+              const empty = document.createElement('div')
+              empty.className = 'history-empty'
+              empty.textContent = t('errorHistory', res?.mode || 'none')
+              historyList.appendChild(empty)
+              return
+            }
+            const sessions = Array.isArray(res.sessions) ? res.sessions : []
+            if (openedSession) {
+              for (const session of sessions) {
+                if (session.sessionId === openedSession.sessionId) {
+                  session.open = true
+                  session.running = true
+                  session.terminalId = openedSession.terminalId || session.terminalId
+                  break
+                }
+              }
+            }
+            renderSessionRows(sessions, 'project', member)
+          } catch (err) {
+            historyList.textContent = ''
+            const empty = document.createElement('div')
+            empty.className = 'history-empty'
+            empty.textContent = t('errorHistory', err?.message || String(err))
+            historyList.appendChild(empty)
+          }
+        }
+
+        async function openHistory() {
+          const member = (snapshot.members || []).find((m) => m.id === selectedId)
+          if (!member || !historyBtn) return
+          try {
+            historyBtn.dataset.busy = '1'
+            historyBtn.textContent = t('historyBtnLoading')
+            if (member.isBot) {
+              await openBotHistory(member)
+              return
+            }
+            await openProjectHistory(member)
+          } catch (err) {
+            showError(t('errorHistory', err?.message || String(err)))
+          } finally {
+            delete historyBtn.dataset.busy
+            historyBtn.textContent = t('historyBtn')
+            historyBtn.title = member.isBot ? t('historyBtnTitle') : t('historyBtnProjectTitle')
+          }
+        }
+
+        if (historyBtn) {
+          historyBtn.addEventListener('click', () => {
+            void openHistory()
+          })
+        }
+        if (historyModalClose) {
+          historyModalClose.addEventListener('click', (ev) => {
+            ev.stopPropagation()
+            closeProjectHistory()
+          })
+        }
+        if (historyOverlay) {
+          historyOverlay.addEventListener('click', (ev) => {
+            if (ev.target === historyOverlay) closeProjectHistory()
+          })
+        }
 
         refreshBtn.addEventListener('click', () => {
           void fetchSnapshot()

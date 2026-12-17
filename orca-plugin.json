@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "pixel-office",
   "name": "Pixel Office",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "license": "Apache-2.0",
   "author": {
     "name": "wallowbear",
@@ -39,7 +39,7 @@
     }
   ],
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.259"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -69,6 +69,12 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "history:read"
+    },
+    {
+      "kind": "agent:launch"
     }
   ]
 }

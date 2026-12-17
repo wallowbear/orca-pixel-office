@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
 import type { OrcaWorkerApi } from 'orca/worker'
 
 const execFileAsync = promisify(execFile)
@@ -48,6 +50,66 @@ interface PsTitleIndex {
 
 let psCache: { at: number; index: PsTitleIndex } | null = null
 
+function orcaBins(): string[] {
+  return [
+    process.env.ORCA_CLI_COMMAND,
+    '/Applications/Orca.app/Contents/Resources/bin/orca',
+    '/usr/local/bin/orca',
+    '/opt/homebrew/bin/orca',
+    'orca'
+  ].filter((c): c is string => Boolean(c))
+}
+
+async function runOrca(args: string[], timeout = 8000): Promise<string> {
+  let lastErr: unknown = null
+  for (const bin of orcaBins()) {
+    try {
+      const { stdout } = await execFileAsync(bin, args, {
+        timeout,
+        maxBuffer: 8 * 1024 * 1024
+      })
+      return stdout
+    } catch (err) {
+      lastErr = err
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('orca cli failed')
+}
+
+function listOpenSessionIds(): Set<string> {
+  const dbPath = join(homedir(), 'Library', 'Application Support', 'orca', 'agent-session-domain.db')
+  const db = new DatabaseSync(dbPath, { readOnly: true })
+  try {
+    const ids = new Set<string>()
+    const rows = db.prepare(`
+      SELECT t.session_id, r.record_json
+      FROM agent_session_tabs t
+      LEFT JOIN agent_session_records r ON r.session_id = t.session_id
+    `).all() as { session_id: string; record_json?: string }[]
+    for (const row of rows) {
+      ids.add(String(row.session_id))
+      if (!row.record_json) continue
+      try {
+        const record = JSON.parse(row.record_json) as {
+          providerHandleChain?: Array<{ handle?: { nativeId?: string; sessionId?: string; threadId?: string } }>
+        }
+        for (const link of record.providerHandleChain ?? []) {
+          for (const id of [link.handle?.nativeId, link.handle?.sessionId, link.handle?.threadId]) {
+            if (id) ids.add(id)
+          }
+        }
+      } catch {
+        // Ignore malformed metadata and retain the tab's Orca session id.
+      }
+    }
+    return ids
+  } finally {
+    db.close()
+  }
+}
+
+
+
 function cleanPsPrompt(raw?: string | null): string {
   if (!raw) return ''
   let s = raw.replace(/\s+/g, ' ').trim()
@@ -85,15 +147,7 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
     parentWorktreeByKey: new Map(),
     pathByWorktreeId: new Map()
   }
-  const candidates = [
-    process.env.ORCA_CLI_COMMAND,
-    '/Applications/Orca.app/Contents/Resources/bin/orca',
-    '/usr/local/bin/orca',
-    '/opt/homebrew/bin/orca',
-    'orca'
-  ].filter((c): c is string => Boolean(c))
-
-  for (const bin of candidates) {
+  for (const bin of orcaBins()) {
     try {
       const { stdout } = await execFileAsync(bin, ['worktree', 'ps', '--since', '7d', '--json'], {
         timeout: 4000,
@@ -606,6 +660,13 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
   }
 }
 
+const resumableAgentKinds = new Set([
+  'claude', 'codebuddy', 'codex', 'qoder', 'qoder-cn', 'qwen-code', 'gemini',
+  'antigravity', 'opencode', 'opencode2', 'pi', 'mimo-code', 'droid', 'grok',
+  'devin', 'omp', 'prime-agent', 'copilot', 'cursor', 'kimi', 'muse', 'zcode',
+  'dsh', 'jcode', 'kiro', 'hermes'
+])
+
 export default function activate(orca: OrcaWorkerApi): void {
   orca.log('Pixel Office worker started')
 
@@ -642,6 +703,122 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { ok: true, mode: 'workspace' }
     }
     return { ok: false, mode: 'none' }
+  })
+
+  orca.panels.handle('office.listBotChats', async (input) => {
+    const req = (input ?? {}) as { botName?: string }
+    const botName = (req.botName || '').trim()
+    if (!botName) return { ok: false, sessions: [], mode: 'unsupported' }
+    try {
+      const [stdout, openSessionIds] = await Promise.all([
+        runOrca(['bot', 'chats', '--bot', botName, '--all', '--json']),
+        Promise.resolve().then(listOpenSessionIds).catch(() => new Set<string>())
+      ])
+      const parsed = JSON.parse(stdout) as {
+        result?: {
+          chats?: Array<{
+            id?: string
+            title?: string
+            home?: boolean
+            closed?: boolean
+            lastActivityAt?: number
+            lastAsked?: string
+          }>
+        }
+      }
+      const sessions = (parsed.result?.chats ?? [])
+        .filter((chat) => chat.id)
+        .map((chat) => {
+          const sessionId = chat.id!
+          return {
+            sessionId,
+            title: chat.title || '',
+            home: Boolean(chat.home),
+            open: openSessionIds.has(sessionId) || openSessionIds.has(`chat:${sessionId}`),
+            closed: Boolean(chat.closed),
+            preview: (chat.lastAsked || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+            updatedAt: chat.lastActivityAt || 0
+          }
+        })
+        .sort((a, b) => Number(b.home) - Number(a.home) || b.updatedAt - a.updatedAt)
+      return { ok: true, sessions, mode: 'list' }
+    } catch (err) {
+      orca.log(`list bot chats failed: ${String(err)}`)
+      return { ok: false, sessions: [], mode: 'error' }
+    }
+  })
+
+  orca.panels.handle('office.openBotChat', async (input) => {
+    const req = (input ?? {}) as { botName?: string; sessionId?: string }
+    const botName = (req.botName || '').trim()
+    const sessionId = (req.sessionId || '').trim()
+    if (!botName || !sessionId) return { ok: false, mode: 'unsupported' }
+    try {
+      await runOrca(['bot', 'chats', 'open', sessionId, '--bot', botName, '--focus', '--json'])
+      return { ok: true, mode: 'opened' }
+    } catch (err) {
+      orca.log(`open bot chat failed: ${String(err)}`)
+      return { ok: false, mode: 'error' }
+    }
+  })
+
+  orca.panels.handle('office.listProjectSessions', async (input) => {
+    const req = (input ?? {}) as { workspaceId?: string }
+    const workspaceId = (req.workspaceId || '').trim()
+    if (!workspaceId || !orca.host.has('agent.listSessions')) {
+      return { ok: false, sessions: [], mode: 'unsupported' }
+    }
+    try {
+      const [res, agentsRes, openSessionIds] = await Promise.all([
+        orca.host.call('agent.listSessions', { workspaceId, limit: 30 }),
+        orca.host.call('agents.list', { workspaceId }).catch(() => ({ agents: [] })),
+        Promise.resolve().then(listOpenSessionIds).catch(() => new Set<string>())
+      ])
+      const panesBySession = new Map<string, string>()
+      for (const agent of agentsRes.agents ?? []) {
+        if (agent.sessionId && agent.terminalId) panesBySession.set(agent.sessionId, agent.terminalId)
+      }
+      const sessions = (res.sessions ?? []).map((session) => ({
+        ...session,
+        terminalId: panesBySession.get(session.sessionId) ?? null,
+        open: Boolean(session.running) || panesBySession.has(session.sessionId) ||
+          openSessionIds.has(session.sessionId) || openSessionIds.has(`chat:${session.sessionId}`),
+        resumable: resumableAgentKinds.has(session.agent) && orca.host.has('agent.resume')
+      }))
+      return { ok: true, sessions, mode: 'list' }
+    } catch (err) {
+      orca.log(`list project sessions failed: ${String(err)}`)
+      return { ok: false, sessions: [], mode: 'error' }
+    }
+  })
+
+  orca.panels.handle('office.openProjectSession', async (input) => {
+    const req = (input ?? {}) as { workspaceId?: string; sessionId?: string; agent?: string; terminalId?: string | null }
+    const workspaceId = (req.workspaceId || '').trim()
+    const sessionId = (req.sessionId || '').trim()
+    const agent = (req.agent || '').trim().toLowerCase()
+    if (!workspaceId || !sessionId || (!req.terminalId && (!resumableAgentKinds.has(agent) || !orca.host.has('agent.resume')))) {
+      return { ok: false, mode: 'unsupported' }
+    }
+    try {
+      let terminalId = req.terminalId || ''
+      if (!terminalId) {
+        const resumed = await orca.host.call('agent.resume', {
+          workspaceId,
+          agent: agent as 'claude' | 'codebuddy' | 'codex' | 'qoder' | 'qoder-cn' | 'qwen-code' | 'gemini' | 'antigravity' | 'opencode' | 'opencode2' | 'pi' | 'mimo-code' | 'droid' | 'grok' | 'devin' | 'omp' | 'prime-agent' | 'copilot' | 'cursor' | 'kimi' | 'muse' | 'zcode' | 'dsh' | 'jcode' | 'kiro' | 'hermes',
+          sessionId
+        })
+        terminalId = resumed.terminalId
+      }
+      if (!terminalId) return { ok: false, mode: 'unavailable' }
+      if (!orca.host.has('terminal.focus')) return { ok: false, mode: 'unavailable' }
+      const focused = await orca.host.call('terminal.focus', { terminalId })
+      if (!focused.focused) return { ok: false, mode: 'not-focused' }
+      return { ok: true, mode: req.terminalId ? 'focused' : 'resumed', terminalId }
+    } catch (err) {
+      orca.log(`open project session failed: ${String(err)}`)
+      return { ok: false, mode: 'error' }
+    }
   })
 
   orca.events.on('agent.status.changed', (ev) => {

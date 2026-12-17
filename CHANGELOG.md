@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.9 - 2026-12-17
+
+- **History:** In project and bot session history, a person already on the floor gets a Focus button that moves the camera to that character. A session that is not on the floor can still continue the task. Requires Orca >=1.4.259.
+- **历史：** 项目和 Bot 的会话历史里，人已经在场上时显示「聚焦」，点击后镜头移到这个角色。不在场上的会话仍可继续任务。需要 Orca >=1.4.259。
+- **履歴：** プロジェクトとボットのセッション履歴で、すでにフロアにいる人物には「フォーカス」を出し、クリックでそのキャラクターへ寄る。フロアにいないセッションは引き続きタスクを再開できる。Orca >=1.4.259 が必要。
+
 ## 0.2.8 - 2026-12-17
 
 - **Recent updates:** A 70% transparent list of every character's latest status, with search, bot avatars, and a collapse control. Click a row to focus that character. The minimap uses the same transparency and can collapse too.

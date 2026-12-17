@@ -23,13 +23,13 @@ Dashed lines connect main agents and subagents in the same color to show their t
 In Orca's plugin settings, choose installation from a Git URL and enter:
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.8
+https://github.com/wallowbear/orca-pixel-office#v0.2.9
 ```
 
 Or use the CLI:
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.8
+orca plugin install wallowbear/orca-pixel-office@v0.2.9
 ```
 
 Review and approve permissions when Orca prompts you, then enable the plugin. Its public installation ID is `wallowbear.pixel-office`.
@@ -66,7 +66,7 @@ orca plugin dev load .
 orca plugin open local.pixel-office
 ```
 
-The plugin requires Orca `>=1.4.248`. After editing files during development, reload the plugin using Orca's development plugin workflow.
+The plugin requires Orca `>=1.4.259`. After editing files during development, reload the plugin using Orca's development plugin workflow.
 
 ## Permissions and privacy
 
@@ -75,14 +75,16 @@ The plugin runs as `trusted-worker` in a separate local Node.js process with the
 - `workspace:read`: reads the workspace list and current workspace context.
 - `agent:read`: reads agents and session titles in each workspace to show status and details.
 - `workspace:write`: focuses a terminal or opens the corresponding workspace when the user selects a character.
+- `history:read`: lists project and bot session history inside the panel.
+- `agent:launch`: continues a session that is not already open.
 
 The worker also invokes `orca worktree ps --since 7d --json` locally to supplement agent task titles and parent-child relationships. The panel stores layout and character positions in browser `localStorage`. The repository has no network upload logic; workspace, agent, and session data are used for local display and interaction.
 
 ## Publishing
 
-- Version: `0.2.8`
+- Version: `0.2.9`
 - GitHub topics: `orca-plugin`, `pixel-art`, `agent-dashboard`, `workspace`
-- Git tag: `v0.2.8`, matching the manifest version. Future releases should update the version and publish a new tag.
+- Git tag: `v0.2.9`, matching the manifest version. Future releases should update the version and publish a new tag.
 
 After pushing the code to the public GitHub repository, adding the `orca-plugin` topic, and pushing a version tag, the Orca community directory automatically checks the plugin for listing. See the [official publishing guide](https://orca.dev/docs/plugins/publish). For public installs, the plugin ID is `<GitHub repository owner>.pixel-office`; `local.pixel-office` is only for loading a local folder.
 

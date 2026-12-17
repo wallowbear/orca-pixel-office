@@ -23,13 +23,13 @@ Bots と Projects の2フロア構成、状態フィルター、ミニマップ�
 Orca のプラグイン設定で Git URL からのインストールを選び、次を入力します。
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.8
+https://github.com/wallowbear/orca-pixel-office#v0.2.9
 ```
 
 または CLI を使います。
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.8
+orca plugin install wallowbear/orca-pixel-office@v0.2.9
 ```
 
 Orca の案内に従って権限を確認・承認してから、プラグインを有効にしてください。公開インストール時のプラグイン ID は `wallowbear.pixel-office` です。
@@ -66,7 +66,7 @@ orca plugin dev load .
 orca plugin open local.pixel-office
 ```
 
-必要な Orca のバージョンは `>=1.4.248` です。開発中にファイルを変更した場合は、Orca の開発プラグイン手順で再読み込みしてください。
+必要な Orca のバージョンは `>=1.4.259` です。開発中にファイルを変更した場合は、Orca の開発プラグイン手順で再読み込みしてください。
 
 ## 権限とプライバシー
 
@@ -75,14 +75,16 @@ orca plugin open local.pixel-office
 - `workspace:read`：ワークスペース一覧と現在のワークスペース情報を読み取ります。
 - `agent:read`：状態と詳細の表示に使うため、各ワークスペースの Agent とセッション名を読み取ります。
 - `workspace:write`：ユーザーがキャラクターを選ぶと、対応するターミナルにフォーカスするかワークスペースを開きます。
+- `history:read`：パネル内でプロジェクトとボットのセッション履歴を一覧します。
+- `agent:launch`：まだ開いていないセッションを続けます。
 
 worker は Agent のタスク名と親子関係を補うため、ローカルで `orca worktree ps --since 7d --json` も実行します。パネルはレイアウトとキャラクター位置をブラウザーの `localStorage` に保存します。リポジトリにネットワークへのアップロード処理はありません。ワークスペース、Agent、セッション情報はローカルでの表示と操作に使います。
 
 ## 公開情報
 
-- バージョン：`0.2.8`
+- バージョン：`0.2.9`
 - GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git タグ：`v0.2.8`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
+- Git タグ：`v0.2.9`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
 
 公開 GitHub リポジトリへのコードの push、`orca-plugin` Topic の追加、バージョンタグの push 後、Orca コミュニティディレクトリが掲載可否を自動確認します。[公式公開ガイド](https://orca.dev/docs/plugins/publish)を参照してください。公開インストール時のプラグイン ID は `<GitHub リポジトリ所有者>.pixel-office` です。`local.pixel-office` はローカルフォルダーの読み込み専用です。
 

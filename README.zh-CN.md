@@ -23,13 +23,13 @@
 在 Orca 的插件设置中选择从 Git URL 安装，输入：
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.8
+https://github.com/wallowbear/orca-pixel-office#v0.2.9
 ```
 
 或使用 CLI：
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.8
+orca plugin install wallowbear/orca-pixel-office@v0.2.9
 ```
 
 按 Orca 提示检查并批准权限后启用插件，公开安装的插件标识为 `wallowbear.pixel-office`。
@@ -66,7 +66,7 @@ orca plugin dev load .
 orca plugin open local.pixel-office
 ```
 
-插件要求 Orca `>=1.4.248`。开发过程中修改文件后，按 Orca 的开发插件流程重新加载以查看更新。
+插件要求 Orca `>=1.4.259`。开发过程中修改文件后，按 Orca 的开发插件流程重新加载以查看更新。
 
 ## 权限与隐私
 
@@ -75,14 +75,16 @@ orca plugin open local.pixel-office
 - `workspace:read`：读取工作区列表与当前工作区上下文。
 - `agent:read`：读取各工作区 Agent 和会话标题，用于显示状态与详情。
 - `workspace:write`：用户选择角色后，聚焦其终端或打开对应工作区。
+- `history:read`：在面板内列出项目与 Bot 的会话历史。
+- `agent:launch`：继续一个尚未打开的会话。
 
 worker 还会在本机调用 `orca worktree ps --since 7d --json` 补充 Agent 任务标题与父子关系。插件界面将布局和角色位置保存在浏览器 `localStorage` 中。仓库未配置网络上传逻辑；工作区、Agent 和会话数据用于本机面板展示与交互。
 
 ## 发布信息
 
-- 版本：`0.2.8`
+- 版本：`0.2.9`
 - GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git 标签：`v0.2.8`，对应清单中的版本。后续更新需修改版本并发布新标签。
+- Git 标签：`v0.2.9`，对应清单中的版本。后续更新需修改版本并发布新标签。
 
 代码推送到公开 GitHub 仓库、添加 `orca-plugin` Topic 并推送版本标签后，Orca 社区目录会自动检查收录。参见[官方发布说明](https://orca.dev/docs/plugins/publish)。公开安装时插件标识为 `<GitHub 仓库所有者>.pixel-office`，`local.pixel-office` 仅用于本地文件夹加载。
 
