@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.5 - 2026-12-17
+
+- **Links:** A solid line joins nested workspaces while they stay together, with dots at both ends. @mentioning a bot draws an arrow toward that bot. Nested workspace characters are smaller than their parent workspace.
+- **连线：** 嵌套工作区在还靠在一起时用实线连接，两端有圆点。@ 某个 bot 会画出指向它的箭头。子工作区的角色比父工作区更小。
+- **接続：** 入れ子のワークスペースが近くにあるあいだは両端に点のある実線で結ぶ。bot を @ するとその bot へ矢印を引く。子ワークスペースのキャラクターは親より小さい。
+
 ## 0.2.4 - 2026-12-17
 
 - **License:** Relicensed from MIT to Apache-2.0.

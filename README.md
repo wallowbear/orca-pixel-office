@@ -21,13 +21,13 @@ Dashed lines connect main agents and subagents in the same color to show their t
 In Orca's plugin settings, choose installation from a Git URL and enter:
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.4
+https://github.com/wallowbear/orca-pixel-office#v0.2.5
 ```
 
 Or use the CLI:
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.4
+orca plugin install wallowbear/orca-pixel-office@v0.2.5
 ```
 
 Review and approve permissions when Orca prompts you, then enable the plugin. Its public installation ID is `wallowbear.pixel-office`.
@@ -78,9 +78,9 @@ The worker also invokes `orca worktree ps --since 7d --json` locally to suppleme
 
 ## Publishing
 
-- Version: `0.2.4`
+- Version: `0.2.5`
 - GitHub topics: `orca-plugin`, `pixel-art`, `agent-dashboard`, `workspace`
-- Git tag: `v0.2.4`, matching the manifest version. Future releases should update the version and publish a new tag.
+- Git tag: `v0.2.5`, matching the manifest version. Future releases should update the version and publish a new tag.
 
 After pushing the code to the public GitHub repository, adding the `orca-plugin` topic, and pushing a version tag, the Orca community directory automatically checks the plugin for listing. See the [official publishing guide](https://orca.dev/docs/plugins/publish). For public installs, the plugin ID is `<GitHub repository owner>.pixel-office`; `local.pixel-office` is only for loading a local folder.
 
