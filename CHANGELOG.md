@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.10 - 2026-12-17
+
+- **Status filter:** Clicking Busy, Needs you, or Idle keeps everyone in place. Matching characters and their whiteboards stay fully visible and draw on top inside their own zone. Everyone else, including their whiteboards, drops to 20% opacity. All restores the previous look. Signposts do not change.
+- **状态筛选：** 点击忙碌、等你或待命时，所有人留在原地。符合的人和他们的白板保持全亮，并在自己的区块里画到最上层。其他人连同白板降到 20% 透明。点全部后恢复。指示牌柱子不变。
+- **状態フィルター：** 作業中・対応待ち・待機を押しても全員はその場に残る。一致した人物とホワイトボードは不透明のまま、自分の区画内で最前面に描く。それ以外の人物とホワイトボードは 20% の透明度になる。すべてで元に戻る。サインポールは変えない。
+
 ## 0.2.9 - 2026-12-17
 
 - **History:** In project and bot session history, a person already on the floor gets a Focus button that moves the camera to that character. A session that is not on the floor can still continue the task. Requires Orca >=1.4.259.

@@ -359,8 +359,8 @@
         position: absolute;
         top: 10px;
         left: 10px;
-        width: min(252px, calc(100% - 180px));
-        max-height: 40%;
+        width: min(300px, calc(100% - 120px));
+        max-height: 62%;
         display: flex;
         flex-direction: column;
         border-radius: 8px;
@@ -472,10 +472,10 @@
 
       .recent-item {
         display: grid;
-        grid-template-columns: 18px minmax(0, 1fr) auto;
+        grid-template-columns: 18px minmax(0, 1fr) auto auto;
         grid-template-areas:
-          'dot name time'
-          'dot task task';
+          'dot name state time'
+          'dot task task task';
         column-gap: 6px;
         row-gap: 1px;
         align-items: center;
@@ -546,6 +546,16 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .recent-state {
+        grid-area: state;
+        font-size: 9px;
+        line-height: 1.3;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-weight: 700;
+        white-space: nowrap;
       }
 
       .recent-time {
@@ -1162,6 +1172,13 @@
               error: 'Error / Stuck',
               idle: 'Idle'
             },
+            recentStates: {
+              working: 'Running',
+              'needs-you': 'Waiting',
+              done: 'Done',
+              error: 'Error',
+              idle: 'Idle'
+            },
             taskStates: {
               working: 'Working on task',
               'needs-you': 'Waiting for input',
@@ -1244,6 +1261,13 @@
               done: '刚完工',
               error: '异常/卡住',
               idle: '待命中'
+            },
+            recentStates: {
+              working: '进行中',
+              'needs-you': '等你确认',
+              done: '已完成',
+              error: '异常',
+              idle: '待命'
             },
             taskStates: {
               working: '处理任务中',
@@ -1331,6 +1355,13 @@
               error: 'エラー/停止',
               idle: '待機中'
             },
+            recentStates: {
+              working: '進行中',
+              'needs-you': '確認待ち',
+              done: '完了',
+              error: 'エラー',
+              idle: '待機'
+            },
             taskStates: {
               working: 'タスク処理中',
               'needs-you': '確認待ち',
@@ -1392,6 +1423,11 @@
         function stateLabel(state) {
           const dict = I18N[currentLocale] || I18N.en
           return (dict.states && dict.states[state]) || state
+        }
+
+        function recentStateLabel(state) {
+          const dict = I18N[currentLocale] || I18N.en
+          return (dict.recentStates && dict.recentStates[state]) || stateLabel(state)
         }
 
         function taskStateLabel(state) {
@@ -2140,15 +2176,19 @@
           return t('agoHr', hr)
         }
 
+        function memberMatchesActiveFilter(member) {
+          if (activeFilter === 'all') return true
+          if (activeFilter === 'working') return member.state === 'working'
+          if (activeFilter === 'needs-you')
+            return member.state === 'needs-you' || member.state === 'error'
+          if (activeFilter === 'idle') return member.state === 'idle' || member.state === 'done'
+          return true
+        }
+
         function getFilteredMembers() {
           const list = snapshot.members || []
           if (activeFilter === 'all') return list
-          if (activeFilter === 'working') return list.filter((m) => m.state === 'working')
-          if (activeFilter === 'needs-you')
-            return list.filter((m) => m.state === 'needs-you' || m.state === 'error')
-          if (activeFilter === 'idle')
-            return list.filter((m) => m.state === 'idle' || m.state === 'done')
-          return list
+          return list.filter((m) => memberMatchesActiveFilter(m))
         }
 
         // Latest character status changes. Seeded from sinceAt, then bumped when
@@ -2217,6 +2257,7 @@
                 memberZoneTitle(member),
                 member.name,
                 member.workspaceName,
+                recentStateLabel(member.state || 'idle'),
                 recentStatusText(member)
               ]
                 .join(' ')
@@ -2275,13 +2316,17 @@
             const name = document.createElement('span')
             name.className = 'recent-name'
             name.textContent = memberZoneTitle(member)
+            const state = document.createElement('span')
+            const stateKey = member.state || 'idle'
+            state.className = `badge ${stateKey} recent-state`
+            state.textContent = recentStateLabel(stateKey)
             const time = document.createElement('span')
             time.className = 'recent-time'
             time.textContent = formatAgo(row.at)
             const task = document.createElement('span')
             task.className = 'recent-task'
             task.textContent = recentStatusText(member)
-            btn.append(mark, name, time, task)
+            btn.append(mark, name, state, time, task)
             btn.addEventListener('click', (ev) => {
               ev.stopPropagation()
               gatherOnMember(member.id)
@@ -3051,6 +3096,9 @@
         }
 
         function drawIsoDesk(gx, gy, member, T, isHovered = false) {
+          const dimBoard = member && activeFilter !== 'all' && !memberMatchesActiveFilter(member)
+          ctx.save()
+          if (dimBoard) ctx.globalAlpha = 0.2
           const state = member ? member.state : 'empty'
 
           // Freestanding Task Whiteboard (tall floor-standing board beside the character)
@@ -3108,6 +3156,7 @@
               h: boardH
             })
           }
+          ctx.restore()
         }
 
         function drawIsoChair(gx, gy, T) {
@@ -3142,6 +3191,9 @@
 
         // ---- 2.5D Pixel Character (Living in Room Space) ----
         function drawIsoCharacter(gx, gy, member, isSelected, isHovered, seated, T) {
+          const filterShown = memberMatchesActiveFilter(member)
+          ctx.save()
+          if (!filterShown) ctx.globalAlpha = 0.2
           const style = getAvatarStyle(member)
           const st = member.state
           const frame = (tick >> 3) % 2
@@ -3204,7 +3256,7 @@
           ctx.fill()
 
           ctx.save()
-          if (isIdle && !isSelected && !isHovered) {
+          if (activeFilter === 'all' && isIdle && !isSelected && !isHovered) {
             ctx.globalAlpha = 0.88
           }
 
@@ -3331,6 +3383,7 @@
             w: 32,
             h: 44
           })
+          ctx.restore()
         }
 
         // ---- Auto-fit Camera ----
@@ -3425,7 +3478,7 @@
             canvas.height = targetH
           }
 
-          const members = getFilteredMembers()
+          const members = snapshot.members || []
           const { platforms, placedZones, gridW, gridH } = buildZones(members)
           lastPlatforms = platforms
           lastPlacedZones = placedZones
@@ -3518,6 +3571,7 @@
                   const footY = iso(pm.gx, pm.gy, 0).y
                   entities.push({
                     screenY: footY,
+                    filterTop: activeFilter !== 'all' && memberMatchesActiveFilter(member) ? 1 : 0,
                     draw: () => {
                       drawIsoDesk(deskGx, deskGy, member, T, isDraggingThis)
                       drawIsoCharacter(pm.gx, pm.gy, member, false, isDraggingThis, true, T)
@@ -3539,13 +3593,14 @@
                   const footY = iso(gx, gy, 0).y
                   entities.push({
                     screenY: footY,
+                    filterTop: activeFilter !== 'all' && memberMatchesActiveFilter(member) ? 1 : 0,
                     draw: () => drawIsoCharacter(gx, gy, member, false, isDraggingThis, false, T)
                   })
                 }
               }
             }
 
-            entities.sort((a, b) => a.screenY - b.screenY)
+            entities.sort((a, b) => a.filterTop - b.filterTop || a.screenY - b.screenY)
             for (const e of entities) e.draw()
           }
 
@@ -3674,7 +3729,7 @@
           }
 
           // Empty state message
-          if (members.length === 0) {
+          if (members.length === 0 && activeFilter === 'all') {
             const c = iso(gridW / 2, gridH / 2, 16)
             ctx.font = 'bold 11px ui-monospace, monospace'
             ctx.textAlign = 'center'
@@ -4479,9 +4534,6 @@
           document.querySelectorAll('.filter-btn').forEach((b) => {
             b.classList.toggle('active', b === btn)
           })
-          cancelCamAnim()
-          cam.userMoved = false
-          lastBoundsKey = ''
         })
 
         const minimapToggle = document.getElementById('minimapToggle')
