@@ -88,4 +88,4 @@ worker 还会在本机调用 `orca worktree ps --since 7d --json` 补充 Agent �
 
 ## 许可证
 
-本项目采用 MIT License，详见 [LICENSE](LICENSE)。
+本项目采用 Apache License 2.0，详见 [LICENSE](LICENSE)。

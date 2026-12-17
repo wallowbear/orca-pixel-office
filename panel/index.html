@@ -2494,7 +2494,8 @@
           if (st === 'idle' && !seated) bob = Math.sin(tick * 0.06 + gx * 3) > 0.4 ? -1 : 0
 
           const isWorker = isWorkerMember(member)
-          const charScale = isWorker ? 0.7 : 1
+          const isNested = Boolean(member.nestParentWorkspaceId)
+          const charScale = isWorker ? 0.52 : isNested ? 0.64 : 1
 
           const x = Math.round(base.x)
           const y = Math.round(base.y - (seated ? 19 : 20) + bob)
@@ -2502,6 +2503,8 @@
           characterHeadPos.set(member.id, {
             x: base.x,
             y: base.y + (y - 10 - base.y) * charScale,
+            gx,
+            gy,
             color: style.shirt,
             member
           })
@@ -2871,59 +2874,122 @@
           // 6. Selected character & whiteboard rendered on the very top (always above hover)
           if (selectedOverlay) selectedOverlay()
 
-          // 7. Parent-child overhead arcs connecting main agents to their subagents
-          for (const [, child] of characterHeadPos) {
-            const pId = child.member.parentId
-            if (!pId || !isWorkerMember(child.member)) continue
-            const parent = characterHeadPos.get(pId)
-            if (!parent) continue
-            const dx = child.x - parent.x
-            const dy = child.y - parent.y
+          function drawOverheadArc(from, to, arcColor, dash, dashOffset, arrow, liftMul = 1) {
+            const dx = to.x - from.x
+            const dy = to.y - from.y
             const dist = Math.hypot(dx, dy)
-            const lift = Math.max(24, Math.min(76, dist * 0.28))
-            const cx = (parent.x + child.x) / 2
-            const cy = Math.min(parent.y, child.y) - lift
-            const arcColor = parent.color || child.color || '#6e92b8'
+            if (dist < 8) return
+            const lift = Math.max(18, Math.min(76, dist * 0.28)) * liftMul
+            const cx = (from.x + to.x) / 2
+            const cy = Math.min(from.y, to.y) - lift
 
             ctx.save()
-            // Soft outer glow
             ctx.beginPath()
-            ctx.moveTo(parent.x, parent.y)
-            ctx.quadraticCurveTo(cx, cy, child.x, child.y)
+            ctx.moveTo(from.x, from.y)
+            ctx.quadraticCurveTo(cx, cy, to.x, to.y)
             ctx.strokeStyle = arcColor
-            ctx.globalAlpha = 0.24
+            ctx.globalAlpha = 0.22
             ctx.lineWidth = 4.2
             ctx.lineCap = 'round'
             ctx.stroke()
 
-            // Crisp dashed arc
             ctx.beginPath()
-            ctx.moveTo(parent.x, parent.y)
-            ctx.quadraticCurveTo(cx, cy, child.x, child.y)
+            ctx.moveTo(from.x, from.y)
+            ctx.quadraticCurveTo(cx, cy, to.x, to.y)
             ctx.strokeStyle = arcColor
-            ctx.globalAlpha = 0.88
+            ctx.globalAlpha = 0.9
             ctx.lineWidth = 1.8
-            ctx.setLineDash([4, 3])
-            ctx.lineDashOffset = -(tick * 0.22)
+            ctx.setLineDash(dash)
+            ctx.lineDashOffset = dashOffset
             ctx.lineCap = 'round'
             ctx.stroke()
             ctx.setLineDash([])
 
-            // Anchor dots above parent & child heads
             ctx.globalAlpha = 0.95
             ctx.fillStyle = arcColor
             ctx.beginPath()
-            ctx.arc(parent.x, parent.y, 2.8, 0, Math.PI * 2)
+            ctx.arc(from.x, from.y, 2.6, 0, Math.PI * 2)
             ctx.fill()
             ctx.strokeStyle = '#ffffff'
             ctx.lineWidth = 1
             ctx.stroke()
 
-            ctx.beginPath()
-            ctx.arc(child.x, child.y, 2.2, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.stroke()
+            if (arrow) {
+              // Tangent of the quadratic at t=1 is 2*(end - control)
+              const tx = to.x - cx
+              const ty = to.y - cy
+              const len = Math.hypot(tx, ty) || 1
+              const ux = tx / len
+              const uy = ty / len
+              const px = -uy
+              const py = ux
+              ctx.beginPath()
+              ctx.moveTo(to.x, to.y)
+              ctx.lineTo(to.x - ux * 8 + px * 3.4, to.y - uy * 8 + py * 3.4)
+              ctx.lineTo(to.x - ux * 8 - px * 3.4, to.y - uy * 8 - py * 3.4)
+              ctx.closePath()
+              ctx.fill()
+            } else {
+              ctx.beginPath()
+              ctx.arc(to.x, to.y, 2.2, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.stroke()
+            }
             ctx.restore()
+          }
+
+          function workspaceAnchor(workspaceId) {
+            let best = null
+            for (const [, pos] of characterHeadPos) {
+              if (pos.member.workspaceId !== workspaceId) continue
+              if (
+                !best ||
+                (best.member.isWorker && !pos.member.isWorker) ||
+                (!pos.member.isWorker &&
+                  !best.member.isWorker &&
+                  String(pos.member.id) < String(best.member.id))
+              ) {
+                best = pos
+              }
+            }
+            return best
+          }
+
+          // 7. Fixed workspace nesting (sidebar parent → child). Solid, and only while they stay together.
+          const drawnNests = new Set()
+          for (const [, child] of characterHeadPos) {
+            const parentWs = child.member.nestParentWorkspaceId
+            if (!parentWs) continue
+            const key = `${parentWs}->${child.member.workspaceId}`
+            if (drawnNests.has(key)) continue
+            drawnNests.add(key)
+            const from = workspaceAnchor(parentWs)
+            const to = workspaceAnchor(child.member.workspaceId)
+            if (!from || !to || from.member.id === to.member.id) continue
+            const gridDist = Math.hypot((from.gx || 0) - (to.gx || 0), (from.gy || 0) - (to.gy || 0))
+            if (gridDist > 8) continue
+            drawOverheadArc(from, to, '#7f93ab', [], 0, false, 0.62)
+          }
+
+          // 7b. Parent-child overhead arcs connecting main agents to their subagents
+          for (const [, child] of characterHeadPos) {
+            const pId = child.member.parentId
+            if (!pId || !isWorkerMember(child.member)) continue
+            const parent = characterHeadPos.get(pId)
+            if (!parent) continue
+            const arcColor = parent.color || child.color || '#6e92b8'
+            drawOverheadArc(parent, child, arcColor, [4, 3], -(tick * 0.22), false)
+          }
+
+          // 7c. @mention arcs: whoever named a bot in the current prompt points at that bot
+          for (const [, from] of characterHeadPos) {
+            const ids = from.member.mentionIds || []
+            for (const id of ids) {
+              if (id === from.member.parentId && isWorkerMember(from.member)) continue
+              const to = characterHeadPos.get(id)
+              if (!to) continue
+              drawOverheadArc(from, to, to.color || '#e2b15a', [2, 4], tick * 0.18, true)
+            }
           }
 
           // Empty state message

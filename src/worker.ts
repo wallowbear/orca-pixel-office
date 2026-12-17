@@ -21,6 +21,7 @@ interface PsAgent {
 interface PsWorktree {
   worktreeId?: string
   path?: string
+  parentWorktreeId?: string | null
   agents?: PsAgent[]
 }
 
@@ -31,6 +32,7 @@ interface PsAgentInfo {
   paneKey: string | null
   orcaSessionId: string | null
   parentPaneKey: string | null
+  prompt: string
 }
 
 interface PsTitleIndex {
@@ -39,6 +41,9 @@ interface PsTitleIndex {
   byKey: Map<string, string>
   byTime: Map<string, PsAgentInfo>
   byWs: Map<string, string>
+  /** path or worktree id -> parent worktree id */
+  parentWorktreeByKey: Map<string, string>
+  pathByWorktreeId: Map<string, string>
 }
 
 let psCache: { at: number; index: PsTitleIndex } | null = null
@@ -76,7 +81,9 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
     byPane: new Map(),
     byKey: new Map(),
     byTime: new Map(),
-    byWs: new Map()
+    byWs: new Map(),
+    parentWorktreeByKey: new Map(),
+    pathByWorktreeId: new Map()
   }
   const candidates = [
     process.env.ORCA_CLI_COMMAND,
@@ -95,6 +102,10 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
       const parsed = JSON.parse(stdout) as { result?: { worktrees?: PsWorktree[] } }
       for (const wt of parsed.result?.worktrees ?? []) {
         const wsKeys = [wt.worktreeId, wt.path].filter((k): k is string => Boolean(k))
+        if (wt.worktreeId && wt.path) index.pathByWorktreeId.set(wt.worktreeId, wt.path)
+        if (wt.parentWorktreeId) {
+          for (const wsKey of wsKeys) index.parentWorktreeByKey.set(wsKey, wt.parentWorktreeId)
+        }
         for (const ag of wt.agents ?? []) {
           const title = pickPsAgentTitle(ag)
           const parentPaneKey = ag.parentPaneKey || ag.activity?.childOf || null
@@ -104,7 +115,8 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
             isSubagent: Boolean(parentPaneKey),
             paneKey: ag.paneKey || null,
             orcaSessionId: ag.orcaSessionId || null,
-            parentPaneKey
+            parentPaneKey,
+            prompt: ag.prompt || ''
           }
           if (ag.orcaSessionId) {
             index.bySession.set(ag.orcaSessionId, info)
@@ -137,18 +149,27 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
 
 export type OfficeState = 'working' | 'needs-you' | 'done' | 'error' | 'idle'
 
-function readBotAvatar(wsPath: unknown): { avatar: string | null; avatarColor: string | null } {
-  const none = { avatar: null, avatarColor: null }
+function readBotAvatar(wsPath: unknown): {
+  avatar: string | null
+  avatarColor: string | null
+  botId: string | null
+} {
+  const none = { avatar: null, avatarColor: null, botId: null }
   if (typeof wsPath !== 'string' || !wsPath.includes('/.orca/bots/')) return none
   let dir = wsPath
   for (let i = 0; i < 4; i++) {
     try {
       const j = JSON.parse(readFileSync(join(dir, 'bot.json'), 'utf8')) as {
+        id?: string
         avatar?: string
         avatarColor?: string | null
       }
       const m = /^mascot:([A-Z][0-9])$/.exec(j.avatar || '')
-      return { avatar: m ? m[1] : null, avatarColor: j.avatarColor || null }
+      return {
+        avatar: m ? m[1] : null,
+        avatarColor: j.avatarColor || null,
+        botId: j.id || null
+      }
     } catch {
       const up = dirname(dir)
       if (up === dir || !up.includes('/.orca/bots')) break
@@ -171,6 +192,10 @@ export interface OfficeMember {
   isWorker: boolean
   parentId: string | null
   parentPaneKey: string | null
+  /** Office member ids this agent @-mentioned (bot names in the current prompt). */
+  mentionIds: string[]
+  /** Parent workspace id when this workspace is nested under another, as in the sidebar. */
+  nestParentWorkspaceId: string | null
   branch: string | null
   kind: 'agent' | 'workspace'
   agentKind: string | null
@@ -202,6 +227,51 @@ export interface OfficeSnapshot {
 // Track recent error/failure outcomes from agent.status.changed events
 const recentOutcomes = new Map<string, { outcome: string; at: number }>()
 
+const BOT_LINK = /\[Bot:\s*([^\]]+)\]\(bot:([0-9a-f-]{36})\)/gi
+
+/** Bot ids from Orca composer chips: `[Bot: 学习系统管家](bot:<uuid>)`. */
+export function findMentionedBotIds(text: string): string[] {
+  if (!text) return []
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (const match of text.matchAll(BOT_LINK)) {
+    const id = (match[2] || '').toLowerCase()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  return ids
+}
+
+/** Match `@Bot Name` the way Orca's composer does: longest name, bounded by a non-name character. */
+export function findMentionedNames(text: string, names: string[]): string[] {
+  if (!text || names.length === 0) return []
+  const sorted = [...names].sort((a, b) => b.length - a.length)
+  const hits: string[] = []
+  const occupied: Array<[number, number]> = []
+  const afterBoundary = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
+  const lower = text.toLowerCase()
+  for (const name of sorted) {
+    const needle = `@${name}`.toLowerCase()
+    let from = 0
+    while (from < text.length) {
+      const i = lower.indexOf(needle, from)
+      if (i < 0) break
+      const beforeOk = i === 0 || !/[\p{L}\p{N}_.@]/u.test(text[i - 1] || '')
+      const end = i + needle.length
+      const afterOk = afterBoundary.test(text.slice(end))
+      const overlaps = occupied.some(([s, e]) => i < e && end > s)
+      if (beforeOk && afterOk && !overlaps) {
+        hits.push(name)
+        occupied.push([i, end])
+        break
+      }
+      from = i + 1
+    }
+  }
+  return hits
+}
+
 function mapAgentState(
   state: 'working' | 'blocked' | 'waiting' | 'done',
   outcome?: string
@@ -222,6 +292,29 @@ function mapWorkspaceState(
   return 'idle'
 }
 
+function nestParentOf(
+  ws: { id: string; path: string },
+  index: PsTitleIndex,
+  workspaces: { id: string; path: string }[]
+): string | null {
+  const parentWt = index.parentWorktreeByKey.get(ws.id) || index.parentWorktreeByKey.get(ws.path)
+  if (!parentWt) return null
+  const wsIdByKey = new Map<string, string>()
+  for (const row of workspaces) {
+    wsIdByKey.set(row.id, row.id)
+    if (row.path) wsIdByKey.set(row.path, row.id)
+  }
+  if (wsIdByKey.has(parentWt)) return wsIdByKey.get(parentWt) || null
+  const parentPath = index.pathByWorktreeId.get(parentWt)
+  if (parentPath && wsIdByKey.has(parentPath)) return wsIdByKey.get(parentPath) || null
+  const sep = parentWt.indexOf('::')
+  if (sep >= 0) {
+    const path = parentWt.slice(sep + 2)
+    if (wsIdByKey.has(path)) return wsIdByKey.get(path) || null
+  }
+  return null
+}
+
 async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
   let focusedWorkspaceId: string | null = null
   try {
@@ -237,6 +330,8 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
   ])
   const workspaces = listResult.workspaces ?? []
   const members: OfficeMember[] = []
+  const promptByMemberId = new Map<string, string>()
+  const botIdByMemberId = new Map<string, string>()
   const memberByPaneKey = new Map<string, OfficeMember>()
   const memberByOrcaSession = new Map<string, OfficeMember>()
   const now = Date.now()
@@ -348,6 +443,8 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
           isWorker: isSubagent,
           parentId: null,
           parentPaneKey: psInfo?.parentPaneKey ?? null,
+          mentionIds: [],
+          nestParentWorkspaceId: nestParentOf(ws, psTitles, workspaces),
           branch: ws.branch,
           kind: 'agent',
           agentKind: ag.agent,
@@ -362,6 +459,8 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
           focused: isFocused
         }
         members.push(member)
+        if (botAv.botId) botIdByMemberId.set(member.id, botAv.botId.toLowerCase())
+        if (psInfo?.prompt) promptByMemberId.set(member.id, psInfo.prompt)
         if (psInfo?.paneKey) memberByPaneKey.set(psInfo.paneKey, member)
         if (psInfo?.orcaSessionId) memberByOrcaSession.set(psInfo.orcaSessionId, member)
       })
@@ -391,6 +490,8 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         isWorker: false,
         parentId: null,
         parentPaneKey: null,
+        mentionIds: [],
+        nestParentWorkspaceId: nestParentOf(ws, psTitles, workspaces),
         branch: ws.branch,
         kind: 'workspace',
         agentKind: null,
@@ -404,6 +505,10 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         terminalCount: ws.status?.terminalCount ?? 0,
         focused: isFocused
       })
+      if (botAv.botId) {
+        const idle = members[members.length - 1]
+        if (idle) botIdByMemberId.set(idle.id, botAv.botId.toLowerCase())
+      }
     }
   }
 
@@ -443,6 +548,30 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
     if (rootParent) {
       m.parentId = rootParent.id
     }
+  }
+
+  const botByName = new Map<string, OfficeMember>()
+  const botByOrcaId = new Map<string, OfficeMember>()
+  const preferBot = (prev: OfficeMember | undefined, next: OfficeMember) =>
+    !prev || (prev.isWorker && !next.isWorker)
+  for (const m of members) {
+    if (!m.isBot) continue
+    const key = (m.project || m.workspaceName || '').trim().toLowerCase()
+    if (key && preferBot(botByName.get(key), m)) botByName.set(key, m)
+    const orcaId = botIdByMemberId.get(m.id)
+    if (orcaId && preferBot(botByOrcaId.get(orcaId), m)) botByOrcaId.set(orcaId, m)
+  }
+  const botNames = [...botByName.keys()]
+  for (const m of members) {
+    const text = `${promptByMemberId.get(m.id) || ''}\n${m.taskTitle || ''}`
+    const seen = new Set<string>()
+    const link = (bot: OfficeMember | undefined) => {
+      if (!bot || bot.id === m.id || seen.has(bot.id)) return
+      seen.add(bot.id)
+      m.mentionIds.push(bot.id)
+    }
+    for (const id of findMentionedBotIds(text)) link(botByOrcaId.get(id))
+    for (const name of findMentionedNames(text, botNames)) link(botByName.get(name))
   }
 
   // Sort: needs-you > error > working > done > idle, then by recent activity
