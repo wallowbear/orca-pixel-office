@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.3 - 2026-12-17
+
+- **Bot avatars:** Bots now use their own Orca mascot avatar (and color) as their head in the office.
+- **机器人头像：** 办公室中的 Bot 使用其在 Orca 中设置的吉祥物头像与底色作为头部，更易对应。
+- **ボットアバター：** オフィス内のボットが Orca で設定した自身のマスコットアバターと色を頭部に表示。
+
 ## 0.2.2 - 2026-12-16
 
 - **Store listing:** Added cover image and screenshots (`preview-dark.jpg`, `preview.png`, `preview-agent-links.png`) to `orca-plugin.json` and synced README previews.

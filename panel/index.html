@@ -1523,6 +1523,18 @@
           return false
         }
 
+        const mascotImgs = {}
+        function getMascot(id) {
+          if (!id) return null
+          let im = mascotImgs[id]
+          if (!im) {
+            im = new Image()
+            im.src = 'mascots/' + id + '.webp'
+            mascotImgs[id] = im
+          }
+          return im.complete && im.naturalWidth > 0 ? im : null
+        }
+
         function getAvatarStyle(member) {
           const ownSeed =
             member.id ||
@@ -2545,7 +2557,23 @@
             px(5, 9, 2, 5, style.shirt)
           }
 
+          const mascot = member.isBot && !isWorker ? getMascot(member.avatar) : null
+          if (mascot) {
+            // Bot's own Orca avatar as the head
+            const r = 12
+            ctx.fillStyle = member.avatarColor || 'rgba(255,255,255,0.85)'
+            ctx.beginPath()
+            ctx.arc(x, y + 1, r, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.save()
+            ctx.beginPath()
+            ctx.arc(x, y + 1, r, 0, Math.PI * 2)
+            ctx.clip()
+            ctx.drawImage(mascot, x - r, y + 1 - r, r * 2, r * 2)
+            ctx.restore()
+          }
           // Head
+          if (!mascot) {
           px(-5, 0, 10, 8, style.skin)
           px(3, 0, 2, 8, 'rgba(0,0,0,0.08)')
 
@@ -2570,6 +2598,7 @@
           } else {
             px(-5, -2, 10, 3, style.hair)
             px(-6, 0, 13, 1.5, style.hair)
+          }
           }
 
           ctx.restore()

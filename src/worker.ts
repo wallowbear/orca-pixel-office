@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 
 const execFileAsync = promisify(execFile)
@@ -135,6 +137,27 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
 
 export type OfficeState = 'working' | 'needs-you' | 'done' | 'error' | 'idle'
 
+function readBotAvatar(wsPath: unknown): { avatar: string | null; avatarColor: string | null } {
+  const none = { avatar: null, avatarColor: null }
+  if (typeof wsPath !== 'string' || !wsPath.includes('/.orca/bots/')) return none
+  let dir = wsPath
+  for (let i = 0; i < 4; i++) {
+    try {
+      const j = JSON.parse(readFileSync(join(dir, 'bot.json'), 'utf8')) as {
+        avatar?: string
+        avatarColor?: string | null
+      }
+      const m = /^mascot:([A-Z][0-9])$/.exec(j.avatar || '')
+      return { avatar: m ? m[1] : null, avatarColor: j.avatarColor || null }
+    } catch {
+      const up = dirname(dir)
+      if (up === dir || !up.includes('/.orca/bots')) break
+      dir = up
+    }
+  }
+  return none
+}
+
 export interface OfficeMember {
   id: string
   name: string
@@ -142,6 +165,8 @@ export interface OfficeMember {
   workspaceName: string
   project: string
   isBot: boolean
+  avatar: string | null
+  avatarColor: string | null
   isSubagent: boolean
   isWorker: boolean
   parentId: string | null
@@ -261,6 +286,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
     const isBot =
       rawProject.toLowerCase() === 'bots' ||
       (typeof ws.path === 'string' && ws.path.includes('/.orca/bots/'))
+    const botAv = isBot ? readBotAvatar(ws.path) : { avatar: null, avatarColor: null }
     const botName = (ws.name || '').trim() || 'Bot'
     const project = isBot ? botName : rawProject || ws.name
     if (agents.length > 0) {
@@ -316,6 +342,8 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
           workspaceName: ws.name,
           project,
           isBot,
+          avatar: botAv.avatar,
+          avatarColor: botAv.avatarColor,
           isSubagent,
           isWorker: isSubagent,
           parentId: null,
@@ -357,6 +385,8 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         workspaceName: ws.name,
         project,
         isBot,
+        avatar: botAv.avatar,
+        avatarColor: botAv.avatarColor,
         isSubagent: false,
         isWorker: false,
         parentId: null,
