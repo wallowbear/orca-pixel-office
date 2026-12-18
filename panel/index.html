@@ -995,11 +995,11 @@
 
       <div class="stage-wrap" id="stageWrap">
         <canvas id="office"></canvas>
-        <div class="recent-feed" id="recentFeed">
+        <div class="recent-feed collapsed" id="recentFeed">
           <div class="recent-feed-head">
             <div class="recent-feed-title" id="recentFeedTitle">Recent</div>
-            <button type="button" class="recent-feed-toggle" id="recentFeedToggle" aria-expanded="true">
-              −
+            <button type="button" class="recent-feed-toggle" id="recentFeedToggle" aria-expanded="false">
+              +
             </button>
           </div>
           <input class="recent-filter" id="recentFilter" type="search" placeholder="Filter name or task" />
@@ -1391,12 +1391,13 @@
         const statusSig = new Map()
         let statusFeedPrimed = false
         const RECENT_COLLAPSED_KEY = 'orca-pixel-office.recentCollapsed.v1'
-        let recentCollapsed = false
+        let recentCollapsed = true
         let recentQuery = ''
         try {
-          recentCollapsed = localStorage.getItem(RECENT_COLLAPSED_KEY) === '1'
+          const storedRecent = localStorage.getItem(RECENT_COLLAPSED_KEY)
+          if (storedRecent === '0') recentCollapsed = false
         } catch {
-          recentCollapsed = false
+          recentCollapsed = true
         }
         const MINIMAP_COLLAPSED_KEY = 'orca-pixel-office.minimapCollapsed.v1'
         let minimapCollapsed = false

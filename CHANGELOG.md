@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.12 - 2026-12-18
+
+- **Recent updates:** The list is collapsed by default. An explicitly saved expanded state is still restored.
+- **最近更新：** 列表默认收起；如果用户之前明确展开过，仍会恢复展开状态。
+- **最近の更新：** リストはデフォルトで折りたたまれます。明示的に展開した状態は引き続き復元されます。
+
 ## 0.2.11 - 2026-12-17
 
 - **Seats:** Adding or removing a task leaves everyone else where they are. A new character takes an empty seat in their own area, or a new row in that area. A new area is placed beside or after the existing ones. A workspace keeps the same seat when it switches between idle and working.
