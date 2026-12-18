@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.14 - 2026-12-18
+
+- **Filter camera fit:** Clicking a status filter (`Working`, `Needs You`, `Idle`) smoothly zooms and centers the map so all matching characters and whiteboards appear together in the viewport; clicking `All` smoothly fits the full office.
+- **筛选视角自适应：** 点击状态筛选按钮（忙碌 / 等你 / 待命）时，地图会平滑缩放并居中，让所有符合条件的小人与任务白板同时完整显示在画面中央；点击「全部」时平滑恢复全局视图。
+- **フィルター自動フィット：** ステータスフィルター（作業中 / 確認待ち / 待機）をクリックすると、該当するすべてのキャラクターとホワイトボードが画面中央に収まるようマップを滑らかにズーム・中央合わせします。「すべて」をクリックすると全体表示に戻ります。
+
 ## 0.2.13 - 2026-12-18
 
 - **Privacy disclosure:** Document local read-only Orca SQLite metadata reads, bot configuration reads, and local bot chat CLI actions in all README languages.

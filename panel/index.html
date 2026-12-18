@@ -2099,9 +2099,11 @@
         let prevWorkingIds = new Set()
         let prevFocusedWorkspaceId = null
         let pendingFocusMemberId = null
+        let pendingFilterFit = false
         function cancelCamAnim() {
           camAnim = null
           pendingFocusMemberId = null
+          pendingFilterFit = false
         }
         let dragState = {
           active: false,
@@ -3650,9 +3652,7 @@
         }
 
         // ---- Auto-fit Camera ----
-        function fitCamera(platforms) {
-          const vw = stageWrap.clientWidth || 400
-          const vh = stageWrap.clientHeight || 360
+        function computePlatformsView(platforms, vw, vh) {
           let minX = Infinity
           let maxX = -Infinity
           let minY = Infinity
@@ -3669,7 +3669,7 @@
             maxY = Math.max(maxY, botPt.y)
           }
 
-          if (!Number.isFinite(minX)) return
+          if (!Number.isFinite(minX)) return null
 
           const worldW = maxX - minX + 56
           const worldH = maxY - minY + 44
@@ -3678,9 +3678,110 @@
           const centerX = (minX + maxX) / 2
           const centerY = (minY + maxY) / 2
 
-          cam.zoom = zoom
-          cam.x = vw / 2 - centerX * zoom
-          cam.y = vh / 2 - centerY * zoom
+          return {
+            zoom,
+            x: vw / 2 - centerX * zoom,
+            y: vh / 2 - centerY * zoom
+          }
+        }
+
+        function fitCamera(platforms) {
+          const vw = stageWrap.clientWidth || 400
+          const vh = stageWrap.clientHeight || 360
+          const view = computePlatformsView(platforms, vw, vh)
+          if (!view) return
+
+          cam.zoom = view.zoom
+          cam.x = view.x
+          cam.y = view.y
+        }
+
+        function startCamAnim(targetX, targetY, targetZoom, opts = {}) {
+          camAnim = {
+            startX: cam.x,
+            startY: cam.y,
+            startZoom: cam.zoom,
+            targetX,
+            targetY,
+            targetZoom,
+            startTime: performance.now(),
+            duration: opts.duration || 450,
+            resetUserMoved: Boolean(opts.resetUserMoved)
+          }
+          cam.userMoved = true
+        }
+
+        function getPlacedMemberBounds(pm) {
+          const base = iso(pm.gx, pm.gy, 0)
+          let minX = base.x - 18
+          let maxX = base.x + 18
+          let minY = base.y - 40
+          let maxY = base.y + 10
+          if (pm.seated) {
+            const deskGx = pm.gx - 0.64
+            const deskGy = pm.gy - 1.38
+            const anchor = iso(deskGx + 0.72, deskGy + 0.32, 16)
+            const bx = anchor.x - 24
+            const by = anchor.y - 44
+            minX = Math.min(minX, bx)
+            maxX = Math.max(maxX, bx + 48)
+            minY = Math.min(minY, by)
+            maxY = Math.max(maxY, by + BOARD_H)
+          }
+          return { minX, maxX, minY, maxY }
+        }
+
+        function fitCameraToActiveFilter(platforms, placedZones, vw, vh) {
+          if (activeFilter === 'all') {
+            const view = computePlatformsView(platforms, vw, vh)
+            if (!view) return false
+            startCamAnim(view.x, view.y, view.zoom, { resetUserMoved: true })
+            return true
+          }
+
+          let minX = Infinity
+          let maxX = -Infinity
+          let minY = Infinity
+          let maxY = -Infinity
+          let matchedCount = 0
+
+          for (const z of placedZones) {
+            for (const pm of z.placedMembers || []) {
+              if (!pm.member || !memberMatchesActiveFilter(pm.member)) continue
+              const b = getPlacedMemberBounds(pm)
+              minX = Math.min(minX, b.minX)
+              maxX = Math.max(maxX, b.maxX)
+              minY = Math.min(minY, b.minY)
+              maxY = Math.max(maxY, b.maxY)
+              matchedCount++
+            }
+          }
+
+          if (matchedCount === 0 || !Number.isFinite(minX)) return false
+
+          const padX = Math.min(72, Math.max(28, vw * 0.1))
+          const padY = Math.min(72, Math.max(32, vh * 0.12))
+          const availW = Math.max(120, vw - padX * 2)
+          const availH = Math.max(120, vh - padY * 2)
+
+          const worldW = Math.max(1, maxX - minX + 28)
+          const worldH = Math.max(1, maxY - minY + 24)
+          const maxZoom =
+            matchedCount === 1
+              ? Math.max(1.8, Math.min(2.4, Math.min(vw, vh) / 280))
+              : 2.2
+          const targetZoom = Math.max(
+            0.25,
+            Math.min(maxZoom, Math.min(availW / worldW, availH / worldH))
+          )
+
+          const centerX = (minX + maxX) / 2
+          const centerY = (minY + maxY) / 2
+          const targetX = vw / 2 - centerX * targetZoom
+          const targetY = vh / 2 - centerY * targetZoom
+
+          startCamAnim(targetX, targetY, targetZoom)
+          return true
         }
 
         function focusCameraOnMember(memberId, placedZones, vw, vh) {
@@ -3701,17 +3802,7 @@
           const targetX = vw / 2 - pt.x * targetZoom
           const targetY = vh / 2 - pt.y * targetZoom
 
-          camAnim = {
-            startX: cam.x,
-            startY: cam.y,
-            startZoom: cam.zoom,
-            targetX,
-            targetY,
-            targetZoom,
-            startTime: performance.now(),
-            duration: 450
-          }
-          cam.userMoved = true
+          startCamAnim(targetX, targetY, targetZoom)
           return true
         }
 
@@ -3724,7 +3815,11 @@
           cam.y = camAnim.startY + (camAnim.targetY - camAnim.startY) * ease
           cam.zoom = camAnim.startZoom + (camAnim.targetZoom - camAnim.startZoom) * ease
           if (t >= 1) {
+            const shouldResetUserMoved = camAnim.resetUserMoved
             camAnim = null
+            if (shouldResetUserMoved) {
+              cam.userMoved = false
+            }
           }
         }
 
@@ -3747,11 +3842,16 @@
           lastPlacedZones = placedZones
 
           const boundsKey = `${vw}x${vh}:${platforms.map((p) => `${p.id}:${p.gx.toFixed(1)},${p.gy.toFixed(1)},${p.gw}x${p.gh}`).join('|')}`
-          if (!cam.userMoved && boundsKey !== lastBoundsKey) {
+          if (!cam.userMoved && !camAnim && boundsKey !== lastBoundsKey) {
             fitCamera(platforms)
             lastBoundsKey = boundsKey
           }
-          if (pendingFocusMemberId && !dragState.active) {
+          if (pendingFilterFit && !dragState.active) {
+            if (fitCameraToActiveFilter(platforms, placedZones, vw, vh) && activeFilter === 'all') {
+              lastBoundsKey = boundsKey
+            }
+            pendingFilterFit = false
+          } else if (pendingFocusMemberId && !dragState.active) {
             focusCameraOnMember(pendingFocusMemberId, placedZones, vw, vh)
             pendingFocusMemberId = null
           }
@@ -4757,7 +4857,7 @@
             cancelCamAnim()
             const pos = screenToWorld(ev)
             const factor = ev.deltaY < 0 ? 1.12 : 0.89
-            const nextZoom = Math.max(0.4, Math.min(3.0, cam.zoom * factor))
+            const nextZoom = Math.max(0.25, Math.min(3.0, cam.zoom * factor))
             cam.x = pos.sx - pos.x * nextZoom
             cam.y = pos.sy - pos.y * nextZoom
             cam.zoom = nextZoom
@@ -4774,7 +4874,7 @@
           const cy = vh / 2
           const wx = (cx - cam.x) / cam.zoom
           const wy = (cy - cam.y) / cam.zoom
-          const nextZoom = Math.max(0.4, Math.min(3.0, cam.zoom * factor))
+          const nextZoom = Math.max(0.25, Math.min(3.0, cam.zoom * factor))
           cam.x = cx - wx * nextZoom
           cam.y = cy - wy * nextZoom
           cam.zoom = nextZoom
@@ -4797,6 +4897,8 @@
           document.querySelectorAll('.filter-btn').forEach((b) => {
             b.classList.toggle('active', b === btn)
           })
+          cancelCamAnim()
+          pendingFilterFit = true
         })
 
         const minimapToggle = document.getElementById('minimapToggle')
