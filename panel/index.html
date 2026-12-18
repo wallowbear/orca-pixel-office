@@ -3731,33 +3731,156 @@
           return { minX, maxX, minY, maxY }
         }
 
-        function fitCameraToActiveFilter(platforms, placedZones, vw, vh) {
-          if (activeFilter === 'all') {
-            const view = computePlatformsView(platforms, vw, vh)
-            if (!view) return false
-            startCamAnim(view.x, view.y, view.zoom, { resetUserMoved: true })
-            return true
+        function getPlacedMemberHeadPos(pm) {
+          const member = pm.member
+          const base = iso(pm.gx, pm.gy, 0)
+          const isWorker = isWorkerMember(member)
+          const isNested = Boolean(member.nestParentWorkspaceId)
+          const charScale = isWorker ? 0.52 : isNested ? 0.64 : 1
+          const y = Math.round(base.y - (pm.seated ? 19 : 20))
+          return {
+            x: base.x,
+            y: base.y + (y - 10 - base.y) * charScale,
+            gx: pm.gx,
+            gy: pm.gy,
+            member
           }
+        }
+
+        function collectConnectedMemberGroup(seedIds, placedZones) {
+          const pmById = new Map()
+          const headById = new Map()
+          for (const z of placedZones) {
+            for (const pm of z.placedMembers || []) {
+              if (!pm.member) continue
+              pmById.set(pm.member.id, pm)
+              headById.set(pm.member.id, getPlacedMemberHeadPos(pm))
+            }
+          }
+
+          const findWorkspaceAnchor = (workspaceId) => {
+            let best = null
+            for (const [, pos] of headById) {
+              if (pos.member.workspaceId !== workspaceId) continue
+              if (
+                !best ||
+                (best.member.isWorker && !pos.member.isWorker) ||
+                (!pos.member.isWorker &&
+                  !best.member.isWorker &&
+                  String(pos.member.id) < String(best.member.id))
+              ) {
+                best = pos
+              }
+            }
+            return best
+          }
+
+          const edges = []
+          const drawnNests = new Set()
+          for (const [, child] of headById) {
+            const parentWs = child.member.nestParentWorkspaceId
+            if (!parentWs) continue
+            const key = `${parentWs}->${child.member.workspaceId}`
+            if (drawnNests.has(key)) continue
+            drawnNests.add(key)
+            const from = findWorkspaceAnchor(parentWs)
+            const to = findWorkspaceAnchor(child.member.workspaceId)
+            if (!from || !to || from.member.id === to.member.id) continue
+            const gridDist = Math.hypot((from.gx || 0) - (to.gx || 0), (from.gy || 0) - (to.gy || 0))
+            if (gridDist > 8) continue
+            edges.push({ from, to, liftMul: 0.62 })
+          }
+
+          for (const [, child] of headById) {
+            const pId = child.member.parentId
+            if (!pId || !isWorkerMember(child.member)) continue
+            const parent = headById.get(pId)
+            if (!parent) continue
+            edges.push({ from: parent, to: child, liftMul: 1 })
+          }
+
+          for (const [, from] of headById) {
+            const ids = from.member.mentionIds || []
+            for (const id of ids) {
+              if (id === from.member.parentId && isWorkerMember(from.member)) continue
+              const to = headById.get(id)
+              if (!to) continue
+              edges.push({ from, to, liftMul: 1 })
+            }
+          }
+
+          const adj = new Map()
+          const addAdj = (a, b) => {
+            if (!adj.has(a)) adj.set(a, new Set())
+            adj.get(a).add(b)
+          }
+          for (const e of edges) {
+            addAdj(e.from.member.id, e.to.member.id)
+            addAdj(e.to.member.id, e.from.member.id)
+          }
+
+          const includedIds = new Set()
+          const queue = []
+          for (const id of seedIds) {
+            if (!pmById.has(id) || includedIds.has(id)) continue
+            includedIds.add(id)
+            queue.push(id)
+          }
+          while (queue.length > 0) {
+            const cur = queue.shift()
+            const neighbors = adj.get(cur)
+            if (!neighbors) continue
+            for (const next of neighbors) {
+              if (pmById.has(next) && !includedIds.has(next)) {
+                includedIds.add(next)
+                queue.push(next)
+              }
+            }
+          }
+
+          const members = []
+          for (const id of includedIds) {
+            const pm = pmById.get(id)
+            if (pm) members.push(pm)
+          }
+          const activeEdges = edges.filter(
+            (e) => includedIds.has(e.from.member.id) && includedIds.has(e.to.member.id)
+          )
+          return { members, edges: activeEdges }
+        }
+
+        function fitCameraToMemberGroup(seedIds, placedZones, vw, vh) {
+          const { members, edges } = collectConnectedMemberGroup(seedIds, placedZones)
+          if (members.length === 0) return false
 
           let minX = Infinity
           let maxX = -Infinity
           let minY = Infinity
           let maxY = -Infinity
-          let matchedCount = 0
 
-          for (const z of placedZones) {
-            for (const pm of z.placedMembers || []) {
-              if (!pm.member || !memberMatchesActiveFilter(pm.member)) continue
-              const b = getPlacedMemberBounds(pm)
-              minX = Math.min(minX, b.minX)
-              maxX = Math.max(maxX, b.maxX)
-              minY = Math.min(minY, b.minY)
-              maxY = Math.max(maxY, b.maxY)
-              matchedCount++
-            }
+          for (const pm of members) {
+            const b = getPlacedMemberBounds(pm)
+            minX = Math.min(minX, b.minX)
+            maxX = Math.max(maxX, b.maxX)
+            minY = Math.min(minY, b.minY)
+            maxY = Math.max(maxY, b.maxY)
           }
 
-          if (matchedCount === 0 || !Number.isFinite(minX)) return false
+          for (const e of edges) {
+            const dist = Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y)
+            if (dist < 8) continue
+            const lift = Math.max(18, Math.min(76, dist * 0.28)) * e.liftMul
+            const cx = (e.from.x + e.to.x) / 2
+            const cy = Math.min(e.from.y, e.to.y) - lift
+            const peakX = 0.25 * e.from.x + 0.5 * cx + 0.25 * e.to.x
+            const peakY = 0.25 * e.from.y + 0.5 * cy + 0.25 * e.to.y
+            minX = Math.min(minX, peakX - 6)
+            maxX = Math.max(maxX, peakX + 6)
+            minY = Math.min(minY, peakY - 6)
+            maxY = Math.max(maxY, peakY + 6)
+          }
+
+          if (!Number.isFinite(minX)) return false
 
           const padX = Math.min(72, Math.max(28, vw * 0.1))
           const padY = Math.min(72, Math.max(32, vh * 0.12))
@@ -3767,7 +3890,7 @@
           const worldW = Math.max(1, maxX - minX + 28)
           const worldH = Math.max(1, maxY - minY + 24)
           const maxZoom =
-            matchedCount === 1
+            members.length === 1
               ? Math.max(1.8, Math.min(2.4, Math.min(vw, vh) / 280))
               : 2.2
           const targetZoom = Math.max(
@@ -3784,26 +3907,27 @@
           return true
         }
 
-        function focusCameraOnMember(memberId, placedZones, vw, vh) {
-          let targetPm = null
+        function fitCameraToActiveFilter(platforms, placedZones, vw, vh) {
+          if (activeFilter === 'all') {
+            const view = computePlatformsView(platforms, vw, vh)
+            if (!view) return false
+            startCamAnim(view.x, view.y, view.zoom, { resetUserMoved: true })
+            return true
+          }
+
+          const seedIds = new Set()
           for (const z of placedZones) {
             for (const pm of z.placedMembers || []) {
-              if (pm.member && pm.member.id === memberId) {
-                targetPm = pm
-                break
-              }
+              if (!pm.member || !memberMatchesActiveFilter(pm.member)) continue
+              seedIds.add(pm.member.id)
             }
-            if (targetPm) break
           }
-          if (!targetPm) return false
 
-          const pt = iso(targetPm.gx, targetPm.gy, 28)
-          const targetZoom = Math.max(1.8, Math.min(2.5, Math.min(vw, vh) / 280))
-          const targetX = vw / 2 - pt.x * targetZoom
-          const targetY = vh / 2 - pt.y * targetZoom
+          return fitCameraToMemberGroup(seedIds, placedZones, vw, vh)
+        }
 
-          startCamAnim(targetX, targetY, targetZoom)
-          return true
+        function focusCameraOnMember(memberId, placedZones, vw, vh) {
+          return fitCameraToMemberGroup(new Set([memberId]), placedZones, vw, vh)
         }
 
         function stepCamAnim() {

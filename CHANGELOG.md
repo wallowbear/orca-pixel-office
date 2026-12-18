@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.15 - 2026-12-18
+
+- **Connected-link framing:** When fitting a status filter or focusing on a character with active links (`@mention`, parent-child subagents, or nested workspaces), the camera now frames all connected characters and their overhead arcs together in the viewport.
+- **连线人物同屏显示：** 点击状态筛选或聚焦到存在连线（`@mention`、父子子任务、嵌套工作区）的人物时，会自动将所有连线关联的人物及弧线一并缩放居中显示在界面内。
+- **接続キャラの同時表示：** ステータスフィルターやフォーカス時に対象キャラクターへ接続線（`@mention`、親子サブエージェント、ネストされたワークスペース）がある場合、接続されたすべてのキャラクターと弧線をまとめて画面内に収めるよう調整します。
+
 ## 0.2.14 - 2026-12-18
 
 - **Filter camera fit:** Clicking a status filter (`Working`, `Needs You`, `Idle`) smoothly zooms and centers the map so all matching characters and whiteboards appear together in the viewport; clicking `All` smoothly fits the full office.
