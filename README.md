@@ -23,13 +23,13 @@ Dashed lines connect main agents and subagents in the same color to show their t
 In Orca's plugin settings, choose installation from a Git URL and enter:
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.12
+https://github.com/wallowbear/orca-pixel-office#v0.2.13
 ```
 
 Or use the CLI:
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.12
+orca plugin install wallowbear/orca-pixel-office@v0.2.13
 ```
 
 Review and approve permissions when Orca prompts you, then enable the plugin. Its public installation ID is `wallowbear.pixel-office`.
@@ -78,13 +78,20 @@ The plugin runs as `trusted-worker` in a separate local Node.js process with the
 - `history:read`: lists project and bot session history inside the panel.
 - `agent:launch`: continues a session that is not already open.
 
-The worker also invokes `orca worktree ps --since 7d --json` locally to supplement agent task titles and parent-child relationships. The panel stores layout and character positions in browser `localStorage`. The repository has no network upload logic; workspace, agent, and session data are used for local display and interaction.
+The worker also uses local Orca data and commands to support these features:
+
+- To mark bot chats that are already open in Orca tabs, `listOpenSessionIds()` opens `~/Library/Application Support/orca/agent-session-domain.db` with Node.js SQLite's `{ readOnly: true }` option. It reads only `agent_session_tabs.session_id` and the associated `agent_session_records.record_json` provider-handle metadata; it does not read conversation contents or modify the database. This local read is used because there is no public Host API for checking whether a bot chat is open in a tab. The path is currently macOS-specific; on other operating systems this check falls back to an empty set. We intend to use a public Host API if one becomes available.
+- It runs `orca worktree ps --since 7d --json` locally to supplement agent task titles and parent-child relationships.
+- For bot workspaces, it reads the local `~/.orca/bots/<bot>/bot.json` to display the bot's mascot avatar and color.
+- Only when a user chooses to continue a bot chat, it runs `orca bot chats open ... --focus --json` locally to open that chat in Orca.
+
+The panel stores layout and character positions in browser `localStorage`. These database, file, and CLI operations run locally. The repository has no network upload logic; workspace, agent, and session data are used for local display and interaction.
 
 ## Publishing
 
-- Version: `0.2.12`
+- Version: `0.2.13`
 - GitHub topics: `orca-plugin`, `pixel-art`, `agent-dashboard`, `workspace`
-- Git tag: `v0.2.12`, matching the manifest version. Future releases should update the version and publish a new tag.
+- Git tag: `v0.2.13`, matching the manifest version. Future releases should update the version and publish a new tag.
 
 After pushing the code to the public GitHub repository, adding the `orca-plugin` topic, and pushing a version tag, the Orca community directory automatically checks the plugin for listing. See the [official publishing guide](https://orca.dev/docs/plugins/publish). For public installs, the plugin ID is `<GitHub repository owner>.pixel-office`; `local.pixel-office` is only for loading a local folder.
 

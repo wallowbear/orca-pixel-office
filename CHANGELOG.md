@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.13 - 2026-12-18
+
+- **Privacy disclosure:** Document local read-only Orca SQLite metadata reads, bot configuration reads, and local bot chat CLI actions in all README languages.
+- **隐私披露：** 在各语言 README 中说明本机只读读取 Orca SQLite 元数据、读取 Bot 配置，以及本机 Bot 聊天 CLI 操作。
+- **プライバシー開示：** 各言語の README に、Orca SQLite メタデータのローカル読み取り専用アクセス、ボット設定の読み取り、ローカルのボットチャット CLI 操作を記載しました。
+
 ## 0.2.12 - 2026-12-18
 
 - **Recent updates:** The list is collapsed by default. An explicitly saved expanded state is still restored.
