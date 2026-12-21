@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.17 - 2026-12-21
+
+- Fixed missing parent–subagent links when agents change order. On macOS, characters and task boards can focus uniquely named project chat tabs using Orca Computer Use with Accessibility permission.
+- 修复会话排序变化导致的父子 Agent 连线消失。macOS 上点击人物或白板可跳转到标题唯一的项目聊天标签页，需要授予 Orca 辅助功能权限。
+- エージェントの並び順が変わると親子の接続線が消える問題を修正しました。macOS ではキャラクターやボードからタイトルが一意のプロジェクトチャットに移動できます。Orca のアクセシビリティ権限が必要です。
+
 ## 0.2.16 - 2026-12-21
 
 - **Marketplace cover and icon:** Added a dedicated 16:10 landscape cover (`cover.png`, 1600×1000) showcasing light and dark themes side by side, plus a square plugin icon (`icon.png`, 256×256).

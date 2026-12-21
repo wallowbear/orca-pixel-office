@@ -23,13 +23,13 @@ Bots と Projects の2フロア構成、状態フィルター、ミニマップ�
 Orca のプラグイン設定で Git URL からのインストールを選び、次を入力します。
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.16
+https://github.com/wallowbear/orca-pixel-office#v0.2.17
 ```
 
 または CLI を使います。
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.16
+orca plugin install wallowbear/orca-pixel-office@v0.2.17
 ```
 
 Orca の案内に従って権限を確認・承認してから、プラグインを有効にしてください。公開インストール時のプラグイン ID は `wallowbear.pixel-office` です。
@@ -78,6 +78,8 @@ orca plugin open local.pixel-office
 - `history:read`：パネル内でプロジェクトとボットのセッション履歴を一覧します。
 - `agent:launch`：まだ開いていないセッションを続けます。
 
+macOS でプロジェクトのチャットを選ぶと、Orca Computer Use で Orca 内のアクセシビリティラベルを検索し、タイトルが一意のタブをクリックします。アクセシビリティ権限が必要です。スクリーンショットは取得しません。
+
 worker は機能を支えるため、次のローカル Orca データとコマンドも使用します。
 
 - Orca のタブですでに開いているボットチャットを判定するため、`listOpenSessionIds()` は Node.js SQLite の `{ readOnly: true }` オプションで `~/Library/Application Support/orca/agent-session-domain.db` を読み取り専用で開きます。`agent_session_tabs.session_id` と関連する `agent_session_records.record_json` の provider handle メタデータだけを読み取り、会話内容は読み取らず、データベースも変更しません。ボットチャットがタブで開いているか調べる公開 Host API がないため、このローカル読み取りを使っています。パスは現在 macOS 専用で、ほかの OS ではこの判定は空のセットにフォールバックします。公開 Host API が利用可能になれば、そちらへの移行を予定しています。
@@ -89,9 +91,9 @@ worker は機能を支えるため、次のローカル Orca データとコマ�
 
 ## 公開情報
 
-- バージョン：`0.2.16`
+- バージョン：`0.2.17`
 - GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git タグ：`v0.2.16`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
+- Git タグ：`v0.2.17`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
 
 公開 GitHub リポジトリへのコードの push、`orca-plugin` Topic の追加、バージョンタグの push 後、Orca コミュニティディレクトリが掲載可否を自動確認します。[公式公開ガイド](https://orca.dev/docs/plugins/publish)を参照してください。公開インストール時のプラグイン ID は `<GitHub リポジトリ所有者>.pixel-office` です。`local.pixel-office` はローカルフォルダーの読み込み専用です。
 

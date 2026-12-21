@@ -1147,6 +1147,7 @@
             focusBtn: '⚡ Focus / Jump to Session',
             focusBtnLoading: 'Jumping...',
             focusBtnFocused: '✓ Focused',
+            tabUnavailable: 'Could not identify a unique chat tab.',
             historyBtn: 'History',
             historyBtnTitle: "Show this bot's chats",
             historyHome: 'Home',
@@ -1237,6 +1238,7 @@
             focusBtn: '⚡ 聚焦 / 跳转会话',
             focusBtnLoading: '跳转中...',
             focusBtnFocused: '✓ 已聚焦',
+            tabUnavailable: '无法唯一定位聊天标签页。',
             historyBtn: '历史任务',
             historyBtnTitle: '查看这个 bot 的历史会话',
             historyHome: '主聊天',
@@ -1330,6 +1332,7 @@
             focusBtn: '⚡ フォーカス / セッションへ移動',
             focusBtnLoading: '移動中...',
             focusBtnFocused: '✓ フォーカス済み',
+            tabUnavailable: 'チャットタブを特定できませんでした。',
             historyBtn: '履歴',
             historyBtnTitle: 'このボットのチャット履歴を表示',
             historyHome: 'ホーム',
@@ -4471,10 +4474,12 @@
           if (!member) return
           try {
             focusBtn.textContent = t('focusBtnLoading')
-            await orca.plugin.request('office.focus', {
+            const result = await orca.plugin.request('office.focus', {
               workspaceId: member.workspaceId,
-              terminalId: member.terminalId
+              terminalId: member.terminalId,
+              orcaSessionId: member.orcaSessionId
             })
+            if (!result?.ok) throw new Error(t('tabUnavailable'))
             focusBtn.textContent = t('focusBtnFocused')
             setTimeout(() => {
               focusBtn.textContent = t('focusBtn')

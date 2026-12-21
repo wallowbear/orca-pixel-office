@@ -23,13 +23,13 @@
 在 Orca 的插件设置中选择从 Git URL 安装，输入：
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.16
+https://github.com/wallowbear/orca-pixel-office#v0.2.17
 ```
 
 或使用 CLI：
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.16
+orca plugin install wallowbear/orca-pixel-office@v0.2.17
 ```
 
 按 Orca 提示检查并批准权限后启用插件，公开安装的插件标识为 `wallowbear.pixel-office`。
@@ -78,6 +78,8 @@ orca plugin open local.pixel-office
 - `history:read`：在面板内列出项目与 Bot 的会话历史。
 - `agent:launch`：继续一个尚未打开的会话。
 
+在 macOS 上点击项目聊天时，插件通过 Orca Computer Use 读取 Orca 内匹配的辅助功能标签，点击标题唯一的聊天标签页。此功能需要辅助功能权限，调用时关闭截图。
+
 worker 还会使用以下本地 Orca 数据和命令：
 
 - 为标记已在 Orca 标签页中打开的 Bot 聊天，`listOpenSessionIds()` 会通过 Node.js SQLite 的 `{ readOnly: true }` 选项只读打开 `~/Library/Application Support/orca/agent-session-domain.db`。它仅读取 `agent_session_tabs.session_id` 和关联的 `agent_session_records.record_json` 提供方句柄元数据，不读取对话内容，也不修改数据库。由于目前没有公开 Host API 可查询 Bot 聊天是否已在标签页打开，因此使用这项本机读取。该路径目前仅适用于 macOS；其他系统会将这项检查视为空集合。若未来提供公开 Host API，我们计划改用该 API。
@@ -89,9 +91,9 @@ worker 还会使用以下本地 Orca 数据和命令：
 
 ## 发布信息
 
-- 版本：`0.2.16`
+- 版本：`0.2.17`
 - GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git 标签：`v0.2.16`，对应清单中的版本。后续更新需修改版本并发布新标签。
+- Git 标签：`v0.2.17`，对应清单中的版本。后续更新需修改版本并发布新标签。
 
 代码推送到公开 GitHub 仓库、添加 `orca-plugin` Topic 并推送版本标签后，Orca 社区目录会自动检查收录。参见[官方发布说明](https://orca.dev/docs/plugins/publish)。公开安装时插件标识为 `<GitHub 仓库所有者>.pixel-office`，`local.pixel-office` 仅用于本地文件夹加载。
 

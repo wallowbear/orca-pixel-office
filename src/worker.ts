@@ -15,6 +15,7 @@ interface PsAgent {
   stateStartedAt?: number | null
   agentType?: string | null
   taskTitle?: string | null
+  conversationName?: string | null
   displayName?: string | null
   prompt?: string | null
   activity?: { listed?: boolean; title?: string | null; childOf?: string | null } | null
@@ -28,6 +29,7 @@ interface PsWorktree {
 }
 
 interface PsAgentInfo {
+  tabTitle: string
   title: string
   listed: boolean
   isSubagent: boolean
@@ -70,6 +72,8 @@ async function runOrca(args: string[], timeout = 8000): Promise<string> {
       })
       return stdout
     } catch (err) {
+      // A failed click or chat open may already have reached the desktop.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
       lastErr = err
     }
   }
@@ -164,6 +168,7 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
           const title = pickPsAgentTitle(ag)
           const parentPaneKey = ag.parentPaneKey || ag.activity?.childOf || null
           const info: PsAgentInfo = {
+            tabTitle: ag.conversationName?.trim() || ag.activity?.title?.trim() || title,
             title,
             listed: ag.activity?.listed !== false,
             isSubagent: Boolean(parentPaneKey),
@@ -255,6 +260,7 @@ export interface OfficeMember {
   agentKind: string | null
   terminalId: string | null
   sessionId: string | null
+  orcaSessionId: string | null
   state: OfficeState
   rawState: string
   taskTitle: string
@@ -379,7 +385,9 @@ function canonicalSeatKey(
   ag: { terminalId?: string | null; sessionId?: string | null },
   idx: number
 ): string {
-  const aliases = [ag.sessionId, ag.terminalId, `idx:${idx}`].filter((v): v is string => Boolean(v))
+  const aliases = [ag.sessionId, ag.terminalId].filter((v): v is string => Boolean(v))
+  // Agent order can change between snapshots, so only anonymous seats use the index.
+  if (aliases.length === 0) return `idx:${idx}`
   let canon = ''
   for (const alias of aliases) {
     const hit = seatAliasByWorkspace.get(`${wsId}|${alias}`)
@@ -388,9 +396,33 @@ function canonicalSeatKey(
       break
     }
   }
-  if (!canon) canon = aliases[0] || `idx:${idx}`
+  if (!canon) canon = aliases[0]
   for (const alias of aliases) seatAliasByWorkspace.set(`${wsId}|${alias}`, canon)
   return canon
+}
+
+// Structured project chats have no terminal handle. Match only a unique tab in
+// the active Orca window, never a similarly named sidebar entry or chat text.
+let focusGeneration = 0
+async function focusChatTab(orca: OrcaWorkerApi, workspaceId: string, title: string, generation: number) {
+  const options = ['--app', 'com.stablyai.orca', '--no-screenshot', '--json']
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (generation !== focusGeneration) return false
+    const state = JSON.parse(await runOrca(['computer', 'get-app-state', ...options, '--query', title]))
+    const tree: string = state.result?.snapshot?.treeText || ''
+    const matches = [...tree.matchAll(/^\s*(\d+) sortable (.+)$/gm)].filter(([, , label]) =>
+      ['关闭选项卡', 'Close tab', 'Close Tab', 'タブを閉じる'].some(close =>
+        label === `${title} ${close} ${title}`
+      )
+    )
+    if (matches.length > 1) return false
+    if (!matches.length) continue
+    const context = await orca.host.call('workspace.readContext', {})
+    if (generation !== focusGeneration || context?.workspaceId !== workspaceId) return false
+    const click = await runOrca(['computer', 'click', ...options, '--element-index', matches[0][1]])
+    return JSON.parse(click).ok === true
+  }
+  return false
 }
 
 async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
@@ -459,7 +491,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
     const isBot =
       rawProject.toLowerCase() === 'bots' ||
       (typeof ws.path === 'string' && ws.path.includes('/.orca/bots/'))
-    const botAv = isBot ? readBotAvatar(ws.path) : { avatar: null, avatarColor: null }
+    const botAv = isBot ? readBotAvatar(ws.path) : { avatar: null, avatarColor: null, botId: null }
     const botName = (ws.name || '').trim() || 'Bot'
     const project = isBot ? botName : rawProject || ws.name
     const visibleAgents: {
@@ -486,7 +518,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         idx,
         psInfo,
         isSubagent,
-        seatKey: canonicalSeatKey(ws.id, ag, idx)
+        seatKey: psInfo?.orcaSessionId ? `orca:${psInfo.orcaSessionId}` : canonicalSeatKey(ws.id, ag, idx)
       })
     })
 
@@ -552,6 +584,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
           agentKind: ag.agent,
           terminalId: ag.terminalId,
           sessionId: ag.sessionId ?? null,
+          orcaSessionId: psInfo?.orcaSessionId ?? null,
           state,
           rawState: ag.state,
           taskTitle,
@@ -599,6 +632,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         agentKind: null,
         terminalId: null,
         sessionId: null,
+        orcaSessionId: null,
         state,
         rawState: ws.status?.state ?? 'inactive',
         taskTitle,
@@ -737,7 +771,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('office.focus', async (input) => {
-    const req = (input ?? {}) as { workspaceId?: string; terminalId?: string | null }
+    const req = (input ?? {}) as { workspaceId?: string; terminalId?: string | null; orcaSessionId?: string }
+    const generation = ++focusGeneration
     if (req.terminalId && orca.host.has('terminal.focus')) {
       try {
         const res = await orca.host.call('terminal.focus', { terminalId: req.terminalId })
@@ -747,6 +782,22 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     }
     if (req.workspaceId && orca.host.has('workspace.open')) {
+      if (req.orcaSessionId) {
+        const snapshot = await buildSnapshot(orca)
+        const member = snapshot.members.find(m =>
+          m.workspaceId === req.workspaceId && m.orcaSessionId === req.orcaSessionId
+        )
+        if (!member || generation !== focusGeneration) return { ok: false, mode: 'missing' }
+        if (member.isBot) {
+          const result = await runOrca(['bot', 'chats', 'open', req.orcaSessionId, '--bot', member.project, '--focus', '--json'])
+          return { ok: JSON.parse(result).ok === true, mode: 'bot' }
+        }
+        const info = (await fetchWorktreePsTitles()).bySession.get(req.orcaSessionId)
+        await orca.host.call('workspace.open', { workspaceId: req.workspaceId })
+        if (!info?.tabTitle || process.platform !== 'darwin') return { ok: false, mode: 'workspace' }
+        const ok = await focusChatTab(orca, req.workspaceId, info.tabTitle, generation)
+        return { ok, mode: ok ? 'chat' : 'workspace' }
+      }
       await orca.host.call('workspace.open', { workspaceId: req.workspaceId })
       return { ok: true, mode: 'workspace' }
     }
