@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.16 - 2026-12-21
+
+- **Marketplace cover and icon:** Added a dedicated 16:10 landscape cover (`cover.png`, 1600×1000) showcasing light and dark themes side by side, plus a square plugin icon (`icon.png`, 256×256).
+- **插件商店封面与图标：** 新增 16:10 横版封面图（`cover.png`，1600×1000，并排展示浅色与深色主题）和正方形插件图标（`icon.png`，256×256）。
+- **マーケットプレイス用カバーとアイコン：** ライト・ダークテーマを並べて紹介する 16:10 横長カバー画像（`cover.png`、1600×1000）と正方形プラグインアイコン（`icon.png`、256×256）を追加しました。
+
 ## 0.2.15 - 2026-12-18
 
 - **Connected-link framing:** When fitting a status filter or focusing on a character with active links (`@mention`, parent-child subagents, or nested workspaces), the camera now frames all connected characters and their overhead arcs together in the viewport.

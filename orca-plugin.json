@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "pixel-office",
   "name": "Pixel Office",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "license": "Apache-2.0",
   "author": {
     "name": "wallowbear",
@@ -12,9 +12,10 @@
   "repository": "https://github.com/wallowbear/orca-pixel-office",
   "homepage": "https://github.com/wallowbear/orca-pixel-office#readme",
   "description": "2.5D Isometric Pixel Office — real-time visualization of all Orca Agents, Bots, and Workspaces with drag-to-pan, scroll-to-zoom, and one-click session focus.",
+  "icon": "icon.png",
   "cover": {
-    "path": "preview-bot-avatars.jpg",
-    "alt": "Pixel Office showing bots with their own Orca mascot avatars"
+    "path": "cover.png",
+    "alt": "Pixel Office 2.5D isometric workspace visualization in light and dark themes showing bots, agents, and task links"
   },
   "screenshots": [
     {
