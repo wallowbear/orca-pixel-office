@@ -21,6 +21,9 @@
         --stage-bg: radial-gradient(circle at 50% 35%, #202634 0%, #141821 100%);
         --cam-bg: rgba(25, 30, 41, 0.84);
         --minimap-bg: rgba(25, 30, 41, 0.3);
+        --ink: var(--fg);
+        --ink-muted: var(--muted);
+        --glass: rgba(29, 34, 46, 0.94);
       }
 
       html.theme-warm {
@@ -39,6 +42,9 @@
         --stage-bg: radial-gradient(circle at 50% 35%, #f7f3ec 0%, #eae3d8 100%);
         --cam-bg: rgba(250, 247, 242, 0.88);
         --minimap-bg: rgba(250, 247, 242, 0.3);
+        --ink: var(--fg);
+        --ink-muted: var(--muted);
+        --glass: rgba(255, 255, 255, 0.94);
       }
 
       * {
@@ -941,6 +947,318 @@
         background: rgba(239, 68, 68, 0.24);
         border-color: rgba(239, 68, 68, 0.6);
       }
+      /* ---- Command Relationship UI ---- */
+      .shift-hover-hint {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        z-index: 25;
+        pointer-events: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 11px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: var(--ink);
+        background: var(--glass);
+        border: 1px solid rgba(217, 138, 43, 0.45);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        opacity: 0;
+        transform: translateX(-6px);
+        transition: opacity 0.14s ease, transform 0.14s ease;
+        max-width: 260px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .shift-hover-hint.visible {
+        opacity: 1;
+        transform: translateX(0);
+      }
+      .shift-hover-hint kbd {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 10px;
+        font-weight: 700;
+        background: rgba(217, 138, 43, 0.16);
+        border: 1px solid rgba(217, 138, 43, 0.4);
+        color: #c27112;
+      }
+      body.dark .shift-hover-hint kbd {
+        color: #f3b562;
+      }
+
+      .command-pick-banner {
+        position: absolute;
+        top: 62px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 30;
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--ink);
+        background: var(--glass);
+        border: 1px solid rgba(217, 138, 43, 0.6);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        white-space: nowrap;
+      }
+      .command-pick-banner.visible {
+        display: inline-flex;
+      }
+      .command-pick-banner button {
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .command-pick-banner button.accent {
+        border-color: rgba(217, 138, 43, 0.6);
+        background: rgba(217, 138, 43, 0.15);
+        color: #b46308;
+      }
+      body.dark .command-pick-banner button.accent {
+        color: #f4be75;
+      }
+
+      .detail-actions {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .detail-actions .primary-btn {
+        flex: 1;
+        min-width: 120px;
+      }
+      .secondary-btn {
+        border: 1px solid rgba(217, 138, 43, 0.55);
+        background: rgba(217, 138, 43, 0.12);
+        color: #b46308;
+        border-radius: 8px;
+        padding: 7px 11px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.12s ease, transform 0.08s ease;
+        white-space: nowrap;
+      }
+      body.dark .secondary-btn {
+        color: #f4be75;
+        background: rgba(217, 138, 43, 0.18);
+      }
+      .secondary-btn:hover {
+        background: rgba(217, 138, 43, 0.22);
+      }
+      .secondary-btn:active {
+        transform: translateY(1px);
+      }
+
+      .detail-commands {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 116px;
+        overflow-y: auto;
+      }
+      .detail-commands.hidden {
+        display: none;
+      }
+      .detail-commands-title {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--ink-muted);
+      }
+      .detail-cmd-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 11px;
+        padding: 3px 6px;
+        border-radius: 6px;
+        background: rgba(217, 138, 43, 0.08);
+        color: var(--ink);
+      }
+      .detail-cmd-row.failed {
+        background: rgba(208, 70, 72, 0.12);
+      }
+      .detail-cmd-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+      }
+      .detail-cmd-del {
+        border: none;
+        background: transparent;
+        color: var(--ink-muted);
+        cursor: pointer;
+        font-size: 11px;
+        padding: 0 3px;
+        border-radius: 4px;
+      }
+      .detail-cmd-del:hover {
+        color: var(--err, #d04648);
+        background: rgba(208, 70, 72, 0.12);
+      }
+
+      .command-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(18, 22, 28, 0.42);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+      }
+      .command-overlay.open {
+        display: flex;
+      }
+      .command-dialog {
+        width: min(440px, calc(100vw - 32px));
+        border-radius: 14px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        color: var(--ink);
+      }
+      html.theme-warm .command-dialog {
+        background: #ffffff;
+      }
+      .command-dialog-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .command-dialog-title {
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .command-dialog-sub {
+        font-size: 11.5px;
+        color: var(--ink-muted);
+        margin-top: 2px;
+      }
+      .cmd-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .cmd-field label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ink-muted);
+      }
+      .cmd-field select,
+      .cmd-field input,
+      .cmd-field textarea {
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg, #fff);
+        color: var(--ink);
+        font-size: 12px;
+        padding: 7px 9px;
+        font-family: inherit;
+        outline: none;
+      }
+      body.dark .cmd-field select,
+      body.dark .cmd-field input,
+      body.dark .cmd-field textarea {
+        background: rgba(20, 24, 30, 0.9);
+      }
+      .cmd-field select:focus,
+      .cmd-field input:focus,
+      .cmd-field textarea:focus {
+        border-color: rgba(217, 138, 43, 0.75);
+      }
+      .cmd-field textarea {
+        resize: vertical;
+        min-height: 78px;
+        line-height: 1.45;
+      }
+      .cmd-target-tabs {
+        display: flex;
+        gap: 6px;
+      }
+      .cmd-target-tab {
+        flex: 1;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--ink-muted);
+        border-radius: 7px;
+        padding: 5px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .cmd-target-tab.active {
+        border-color: rgba(217, 138, 43, 0.7);
+        background: rgba(217, 138, 43, 0.14);
+        color: var(--ink);
+      }
+      .cmd-hint-note {
+        font-size: 11px;
+        color: var(--ink-muted);
+        background: rgba(217, 138, 43, 0.08);
+        border-radius: 7px;
+        padding: 6px 9px;
+        line-height: 1.4;
+      }
+      .cmd-error {
+        font-size: 11px;
+        color: #c83e3f;
+        display: none;
+      }
+      .cmd-error.visible {
+        display: block;
+      }
+      .cmd-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 2px;
+      }
+      .cmd-actions .primary-btn {
+        min-width: 96px;
+        background: #d98a2b;
+        color: #fff;
+        border-color: #c4771c;
+      }
+      .cmd-actions .primary-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
     </style>
   </head>
   <body>
@@ -1017,6 +1335,10 @@
           <button class="cam-btn" id="zoomOutBtn" title="Zoom out">−</button>
           <button class="cam-btn" id="resetCamBtn" title="Fit to view">⌂</button>
         </div>
+        <div class="shift-hover-hint" id="shiftHoverHint" aria-hidden="true">
+          <kbd>⇧ Shift</kbd>
+          <span id="shiftHoverHintText">Drag to command</span>
+        </div>
       </div>
 
       <div class="detail-card hidden" id="detailCard">
@@ -1030,8 +1352,73 @@
         </div>
         <div class="detail-task" id="detailTask">-</div>
         <div class="detail-meta" id="detailMeta"></div>
+        <div class="detail-commands hidden" id="detailCommands"></div>
         <div class="detail-actions">
           <button class="primary-btn" id="focusBtn">⚡ Focus / Jump to Session</button>
+          <button type="button" class="secondary-btn" id="commandBtn">⌘ Command</button>
+        </div>
+      </div>
+
+      <div class="command-pick-banner" id="commandPickBanner">
+        <span id="commandPickBannerText">Select target character or zone</span>
+        <button type="button" class="accent" id="commandPickSearchBtn">All zones…</button>
+        <button type="button" id="commandPickCancelBtn">Esc</button>
+      </div>
+
+      <div class="command-overlay" id="commandOverlay">
+        <div class="command-dialog" role="dialog" aria-modal="true">
+          <div class="command-dialog-head">
+            <div>
+              <div class="command-dialog-title" id="commandModalTitle">Dispatch Command</div>
+              <div class="command-dialog-sub" id="commandModalSub">From: -</div>
+            </div>
+            <button class="icon-btn" id="commandModalClose" type="button">✕</button>
+          </div>
+
+          <div class="cmd-field">
+            <label id="cmdTargetTypeLabel">Target Type</label>
+            <div class="cmd-target-tabs">
+              <button type="button" class="cmd-target-tab" data-type="member" id="cmdTabMember">Character</button>
+              <button type="button" class="cmd-target-tab" data-type="bot-zone" id="cmdTabBot">Bot Zone</button>
+              <button type="button" class="cmd-target-tab" data-type="project-zone" id="cmdTabProject">Project Zone</button>
+            </div>
+          </div>
+
+          <div class="cmd-field">
+            <label for="cmdTargetSelect" id="cmdTargetLabel">Target</label>
+            <select id="cmdTargetSelect"></select>
+          </div>
+
+          <div class="cmd-field" id="cmdAgentWrap">
+            <label for="cmdAgentSelect" id="cmdAgentLabel">Agent for New Character</label>
+            <select id="cmdAgentSelect"></select>
+          </div>
+
+          <div class="cmd-field" id="cmdSurfaceWrap">
+            <label id="cmdSurfaceLabel">Launch Mode</label>
+            <div class="cmd-target-tabs">
+              <button type="button" class="cmd-target-tab active" data-surface="chat" id="cmdSurfaceChat">Chat</button>
+              <button type="button" class="cmd-target-tab" data-surface="terminal" id="cmdSurfaceTerminal">Terminal</button>
+            </div>
+          </div>
+
+          <div class="cmd-field">
+            <label for="cmdSubjectInput" id="cmdSubjectLabel">Title (optional)</label>
+            <input type="text" id="cmdSubjectInput" placeholder="Short title for new chat / task" />
+          </div>
+
+          <div class="cmd-field">
+            <label for="cmdPromptInput" id="cmdPromptLabel">Command</label>
+            <textarea id="cmdPromptInput" placeholder="Describe the task to execute…"></textarea>
+          </div>
+
+          <div class="cmd-hint-note" id="cmdSpawnNote"></div>
+          <div class="cmd-error" id="cmdError"></div>
+
+          <div class="cmd-actions">
+            <button type="button" class="btn" id="cmdCancelBtn">Cancel</button>
+            <button type="button" class="primary-btn" id="cmdSubmitBtn">Dispatch</button>
+          </div>
         </div>
       </div>
 
@@ -1088,7 +1475,40 @@
         const detailBadge = document.getElementById('detailBadge')
         const detailTask = document.getElementById('detailTask')
         const detailMeta = document.getElementById('detailMeta')
+        const detailCommands = document.getElementById('detailCommands')
         const focusBtn = document.getElementById('focusBtn')
+        const commandBtn = document.getElementById('commandBtn')
+        const shiftHoverHint = document.getElementById('shiftHoverHint')
+        const shiftHoverHintText = document.getElementById('shiftHoverHintText')
+        const commandPickBanner = document.getElementById('commandPickBanner')
+        const commandPickBannerText = document.getElementById('commandPickBannerText')
+        const commandPickSearchBtn = document.getElementById('commandPickSearchBtn')
+        const commandPickCancelBtn = document.getElementById('commandPickCancelBtn')
+        const commandOverlay = document.getElementById('commandOverlay')
+        const commandModalTitle = document.getElementById('commandModalTitle')
+        const commandModalSub = document.getElementById('commandModalSub')
+        const commandModalClose = document.getElementById('commandModalClose')
+        const cmdTargetTypeLabel = document.getElementById('cmdTargetTypeLabel')
+        const cmdTabMember = document.getElementById('cmdTabMember')
+        const cmdTabBot = document.getElementById('cmdTabBot')
+        const cmdTabProject = document.getElementById('cmdTabProject')
+        const cmdTargetLabel = document.getElementById('cmdTargetLabel')
+        const cmdTargetSelect = document.getElementById('cmdTargetSelect')
+        const cmdAgentWrap = document.getElementById('cmdAgentWrap')
+        const cmdAgentLabel = document.getElementById('cmdAgentLabel')
+        const cmdAgentSelect = document.getElementById('cmdAgentSelect')
+        const cmdSurfaceWrap = document.getElementById('cmdSurfaceWrap')
+        const cmdSurfaceLabel = document.getElementById('cmdSurfaceLabel')
+        const cmdSurfaceChat = document.getElementById('cmdSurfaceChat')
+        const cmdSurfaceTerminal = document.getElementById('cmdSurfaceTerminal')
+        const cmdSubjectLabel = document.getElementById('cmdSubjectLabel')
+        const cmdSubjectInput = document.getElementById('cmdSubjectInput')
+        const cmdPromptLabel = document.getElementById('cmdPromptLabel')
+        const cmdPromptInput = document.getElementById('cmdPromptInput')
+        const cmdSpawnNote = document.getElementById('cmdSpawnNote')
+        const cmdError = document.getElementById('cmdError')
+        const cmdCancelBtn = document.getElementById('cmdCancelBtn')
+        const cmdSubmitBtn = document.getElementById('cmdSubmitBtn')
         const historyBtn = document.getElementById('historyBtn')
         const closeDetailBtn = document.getElementById('closeDetailBtn')
         const refreshBtn = document.getElementById('refreshBtn')
@@ -1150,6 +1570,41 @@
             tabUnavailable: 'Could not identify a unique chat tab.',
             historyBtn: 'History',
             historyBtnTitle: "Show this bot's chats",
+            commandBtn: '⌘ Command',
+            commandBtnTitle: 'Assign a task to another character or zone',
+            shiftHoverHint: (name) => `Drag to command · ${name}`,
+            commandPickBanner: (name) => `Command from「${name}」· Click target character or zone`,
+            commandPickSearch: 'All zones…',
+            commandModalTitle: 'Dispatch Command',
+            commandModalFrom: (name) => `From: ${name}`,
+            cmdTargetTypeLabel: 'Target Type',
+            cmdTabMember: 'Character',
+            cmdTabBot: 'Bot Zone',
+            cmdTabProject: 'Project Zone',
+            cmdTargetLabel: 'Target',
+            cmdAgentLabel: 'Agent for New Character',
+            cmdSurfaceLabel: 'Launch Mode',
+            cmdSurfaceChat: 'Chat',
+            cmdSurfaceTerminal: 'Terminal',
+            cmdSubjectLabel: 'Title (optional)',
+            cmdSubjectPlaceholder: 'Short title for new chat / task',
+            cmdPromptLabel: 'Command',
+            cmdPromptPlaceholder: 'Describe the task to execute…',
+            cmdCancel: 'Cancel',
+            cmdSubmit: 'Dispatch',
+            cmdSubmitting: 'Dispatching…',
+            cmdSpawnNoteMember: 'Sends this command directly to the selected character.',
+            cmdSpawnNoteBot: 'Creates a new chat character inside this Bot zone and runs the command.',
+            cmdSpawnNoteProjectWs: 'Launches a new agent character inside this project zone.',
+            cmdSpawnNoteProjectCreate: 'Creates a workspace for this empty project and launches a new agent character.',
+            cmdPausedBadge: 'paused',
+            cmdEmptyBadge: 'no character yet',
+            cmdErrorEmpty: 'Please enter a command.',
+            cmdErrorNoTarget: 'Please select a target.',
+            cmdSectionTitle: 'Command Links',
+            cmdOutgoing: (name) => `→ ${name}`,
+            cmdIncoming: (name) => `← ${name}`,
+            cmdDeleteTitle: 'Remove command link',
             historyHome: 'Home',
             historyModalEmptyBot: 'This bot has no chats',
             historyBtnProjectTitle: "Show this project's session history",
@@ -1241,6 +1696,41 @@
             tabUnavailable: '无法唯一定位聊天标签页。',
             historyBtn: '历史任务',
             historyBtnTitle: '查看这个 bot 的历史会话',
+            commandBtn: '⌘ 下达命令',
+            commandBtnTitle: '指派任务给其他小人或区块',
+            shiftHoverHint: (name) => `拖拽连线命令 · ${name}`,
+            commandPickBanner: (name) => `为「${name}」选择命令目标：点击小人或区块`,
+            commandPickSearch: '全部区块…',
+            commandModalTitle: '下达命令',
+            commandModalFrom: (name) => `发起者：${name}`,
+            cmdTargetTypeLabel: '目标类型',
+            cmdTabMember: '已有小人',
+            cmdTabBot: 'Bot 区块',
+            cmdTabProject: '项目区块',
+            cmdTargetLabel: '目标',
+            cmdAgentLabel: '新建小人使用的 Agent',
+            cmdSurfaceLabel: '启动方式',
+            cmdSurfaceChat: '聊天',
+            cmdSurfaceTerminal: '终端',
+            cmdSubjectLabel: '任务标题（可选）',
+            cmdSubjectPlaceholder: '用作新会话/任务标题',
+            cmdPromptLabel: '命令内容',
+            cmdPromptPlaceholder: '输入要安排执行的任务…',
+            cmdCancel: '取消',
+            cmdSubmit: '派发命令',
+            cmdSubmitting: '派发中…',
+            cmdSpawnNoteMember: '直接把命令发送给选中的小人执行。',
+            cmdSpawnNoteBot: '将在该 Bot 区块内自动新建一个小人（新对话）来执行命令。',
+            cmdSpawnNoteProjectWs: '将在该项目区块内自动启动一个新的 Agent 小人来执行命令。',
+            cmdSpawnNoteProjectCreate: '该项目暂无工作区，将自动创建工作区并启动新小人执行命令。',
+            cmdPausedBadge: '已暂停',
+            cmdEmptyBadge: '暂无小人',
+            cmdErrorEmpty: '请输入命令内容。',
+            cmdErrorNoTarget: '请选择一个目标。',
+            cmdSectionTitle: '命令关系',
+            cmdOutgoing: (name) => `→ ${name}`,
+            cmdIncoming: (name) => `← ${name}`,
+            cmdDeleteTitle: '移除这条命令连线',
             historyHome: '主聊天',
             historyModalEmptyBot: '这个 bot 还没有会话',
             historyBtnProjectTitle: '查看这个项目的会话历史',
@@ -1335,6 +1825,41 @@
             tabUnavailable: 'チャットタブを特定できませんでした。',
             historyBtn: '履歴',
             historyBtnTitle: 'このボットのチャット履歴を表示',
+            commandBtn: '⌘ 命令を送る',
+            commandBtnTitle: '他のキャラやゾーンにタスクを指示',
+            shiftHoverHint: (name) => `ドラッグで命令 · ${name}`,
+            commandPickBanner: (name) => `「${name}」の命令先を選択：キャラまたはゾーンをクリック`,
+            commandPickSearch: '全ゾーン…',
+            commandModalTitle: '命令を送信',
+            commandModalFrom: (name) => `送信元: ${name}`,
+            cmdTargetTypeLabel: '対象タイプ',
+            cmdTabMember: '既存キャラ',
+            cmdTabBot: 'Bot ゾーン',
+            cmdTabProject: 'プロジェクト',
+            cmdTargetLabel: '対象',
+            cmdAgentLabel: '新規キャラの Agent',
+            cmdSurfaceLabel: '起動モード',
+            cmdSurfaceChat: 'チャット',
+            cmdSurfaceTerminal: 'ターミナル',
+            cmdSubjectLabel: 'タイトル（任意）',
+            cmdSubjectPlaceholder: '新規チャット / タスク名',
+            cmdPromptLabel: '命令内容',
+            cmdPromptPlaceholder: '実行してほしいタスクを入力…',
+            cmdCancel: 'キャンセル',
+            cmdSubmit: '送信',
+            cmdSubmitting: '送信中…',
+            cmdSpawnNoteMember: '選択したキャラに直接命令を送ります。',
+            cmdSpawnNoteBot: 'この Bot ゾーンに新しいキャラ（チャット）を作成して実行します。',
+            cmdSpawnNoteProjectWs: 'このプロジェクト内に新しい Agent キャラを起動して実行します。',
+            cmdSpawnNoteProjectCreate: 'ワークスペースを自動作成して新しい Agent キャラを起動します。',
+            cmdPausedBadge: '一時停止',
+            cmdEmptyBadge: 'キャラなし',
+            cmdErrorEmpty: '命令内容を入力してください。',
+            cmdErrorNoTarget: '対象を選択してください。',
+            cmdSectionTitle: '命令リンク',
+            cmdOutgoing: (name) => `→ ${name}`,
+            cmdIncoming: (name) => `← ${name}`,
+            cmdDeleteTitle: '命令リンクを削除',
             historyHome: 'ホーム',
             historyModalEmptyBot: 'このボットにチャットはありません',
             historyBtnProjectTitle: 'このプロジェクトのセッション履歴を表示',
@@ -1714,9 +2239,299 @@
 
         let snapshot = {
           members: [],
+          commandLinks: [],
           focusedWorkspaceId: null,
           updatedAt: Date.now(),
           counts: { all: 0, working: 0, needsYou: 0, done: 0, error: 0, idle: 0 }
+        }
+        let commandPickMode = null // { fromMemberId, hoverMemberId, hoverZone }
+        let commandDragState = {
+          active: false,
+          fromMemberId: null,
+          worldX: 0,
+          worldY: 0,
+          hoverMemberId: null,
+          hoverZone: null
+        }
+        let commandTargetsCache = { bots: [], projects: [], installedAgents: [] }
+        let commandModalState = {
+          fromMemberId: null,
+          targetType: 'member',
+          selectedTargetKey: '',
+          surface: 'chat'
+        }
+
+        function memberDisplayLabel(m) {
+          if (!m) return ''
+          const task = (m.taskTitle || '').trim()
+          const name = (m.name || '').trim()
+          const ws = (m.workspaceName || '').trim()
+          const br = (m.branch || '').trim()
+          const isGenericName =
+            !name ||
+            name.toLowerCase() === br.toLowerCase() ||
+            name.toLowerCase() === ws.toLowerCase()
+          const picked = (isGenericName && task) ? task : (name || task || ws || m.project || m.id)
+          return picked.length > 26 ? `${picked.slice(0, 25)}…` : picked
+        }
+
+        function updateShiftHoverHint() {
+          if (!shiftHoverHint || !shiftHoverHintText) return
+          const shouldShow =
+            !layoutUnlocked &&
+            !commandPickMode &&
+            !commandDragState.active &&
+            Boolean(hoveredId) &&
+            !commandOverlay.classList.contains('open')
+          if (!shouldShow) {
+            shiftHoverHint.classList.remove('visible')
+            return
+          }
+          const m = (snapshot.members || []).find((x) => x.id === hoveredId)
+          if (!m) {
+            shiftHoverHint.classList.remove('visible')
+            return
+          }
+          const name = memberDisplayLabel(m)
+          shiftHoverHintText.textContent = t('shiftHoverHint', name)
+          shiftHoverHint.classList.add('visible')
+        }
+
+        function enterCommandPickMode(fromMemberId) {
+          const from = (snapshot.members || []).find((m) => m.id === fromMemberId)
+          if (!from) return
+          commandPickMode = {
+            fromMemberId,
+            hoverMemberId: null,
+            hoverZone: null
+          }
+          const name = memberDisplayLabel(from)
+          commandPickBannerText.textContent = t('commandPickBanner', name)
+          commandPickSearchBtn.textContent = t('commandPickSearch')
+          commandPickBanner.classList.add('visible')
+          updateShiftHoverHint()
+        }
+
+        function exitCommandPickMode() {
+          commandPickMode = null
+          commandPickBanner.classList.remove('visible')
+          updateShiftHoverHint()
+        }
+
+        function showCmdError(msg) {
+          if (!msg) {
+            cmdError.textContent = ''
+            cmdError.classList.remove('visible')
+            return
+          }
+          cmdError.textContent = msg
+          cmdError.classList.add('visible')
+        }
+
+        function syncCmdTabs() {
+          const tt = commandModalState.targetType
+          cmdTabMember.classList.toggle('active', tt === 'member')
+          cmdTabBot.classList.toggle('active', tt === 'bot-zone')
+          cmdTabProject.classList.toggle('active', tt === 'project-zone')
+        }
+
+        function populateCmdAgentSelect(defaultAgent) {
+          cmdAgentSelect.innerHTML = ''
+          const agents = commandTargetsCache.installedAgents || []
+          const list = agents.length > 0
+            ? agents
+            : [
+                { id: 'codex', name: 'Codex', default: false },
+                { id: 'claude', name: 'Claude', default: false },
+                { id: 'antigravity', name: 'Antigravity', default: true }
+              ]
+          for (const ag of list) {
+            const opt = document.createElement('option')
+            opt.value = ag.id
+            opt.textContent = ag.name || ag.id
+            cmdAgentSelect.appendChild(opt)
+          }
+          const pick =
+            (defaultAgent && list.some((a) => a.id === defaultAgent) && defaultAgent) ||
+            (list.find((a) => a.default)?.id) ||
+            list[0]?.id ||
+            ''
+          if (pick) cmdAgentSelect.value = pick
+        }
+
+        function syncCmdSurfaceTabs() {
+          const s = commandModalState.surface === 'terminal' ? 'terminal' : 'chat'
+          cmdSurfaceChat.classList.toggle('active', s === 'chat')
+          cmdSurfaceTerminal.classList.toggle('active', s === 'terminal')
+        }
+
+        function updateCmdSpawnNoteAndAgent() {
+          const tt = commandModalState.targetType
+          const val = cmdTargetSelect.value
+          if (tt === 'member') {
+            const target = (snapshot.members || []).find((m) => m.id === val)
+            const needAgent = Boolean(target && target.kind === 'workspace' && !target.isBot)
+            cmdAgentWrap.style.display = needAgent ? 'flex' : 'none'
+            if (cmdSurfaceWrap) cmdSurfaceWrap.style.display = needAgent ? 'flex' : 'none'
+            cmdSpawnNote.textContent = needAgent
+              ? t('cmdSpawnNoteProjectWs')
+              : target?.isBot && !target.orcaSessionId
+                ? t('cmdSpawnNoteBot')
+                : t('cmdSpawnNoteMember')
+          } else if (tt === 'bot-zone') {
+            cmdAgentWrap.style.display = 'none'
+            if (cmdSurfaceWrap) cmdSurfaceWrap.style.display = 'none'
+            cmdSpawnNote.textContent = t('cmdSpawnNoteBot')
+          } else {
+            cmdAgentWrap.style.display = 'flex'
+            if (cmdSurfaceWrap) cmdSurfaceWrap.style.display = 'flex'
+            const proj = (commandTargetsCache.projects || []).find((p) => p.name === val)
+            cmdSpawnNote.textContent =
+              proj && !proj.defaultWorkspaceId
+                ? t('cmdSpawnNoteProjectCreate')
+                : t('cmdSpawnNoteProjectWs')
+          }
+        }
+
+        function populateCmdTargetSelect(preferredValue = '') {
+          const tt = commandModalState.targetType
+          const fromId = commandModalState.fromMemberId
+          cmdTargetSelect.innerHTML = ''
+
+          if (tt === 'member') {
+            const candidates = (snapshot.members || []).filter((m) => m.id !== fromId)
+            for (const m of candidates) {
+              const opt = document.createElement('option')
+              opt.value = m.id
+              const zone = m.project || m.workspaceName || ''
+              const display = memberDisplayLabel(m)
+              const label = display && display !== zone ? `${display} (${zone})` : zone || m.id
+              opt.textContent = `${m.isBot ? '🤖 ' : '👤 '}${label}`
+              cmdTargetSelect.appendChild(opt)
+            }
+          } else if (tt === 'bot-zone') {
+            const seen = new Set()
+            const bots = []
+            for (const b of commandTargetsCache.bots || []) {
+              if (!b.name || seen.has(b.name.toLowerCase())) continue
+              seen.add(b.name.toLowerCase())
+              bots.push({ name: b.name, paused: b.paused, empty: b.chatCount === 0 })
+            }
+            for (const m of snapshot.members || []) {
+              if (!m.isBot) continue
+              const bName = (m.project || m.workspaceName || '').trim()
+              if (!bName || seen.has(bName.toLowerCase())) continue
+              seen.add(bName.toLowerCase())
+              bots.push({ name: bName, paused: false, empty: false })
+            }
+            bots.sort((a, b) => a.name.localeCompare(b.name))
+            for (const b of bots) {
+              const opt = document.createElement('option')
+              opt.value = b.name
+              const tags = []
+              if (b.empty) tags.push(t('cmdEmptyBadge'))
+              if (b.paused) tags.push(t('cmdPausedBadge'))
+              opt.textContent = `🤖 ${b.name}${tags.length ? ` · ${tags.join(', ')}` : ''}`
+              cmdTargetSelect.appendChild(opt)
+            }
+          } else {
+            const seen = new Set()
+            const projs = []
+            for (const p of commandTargetsCache.projects || []) {
+              if (!p.name || seen.has(p.name.toLowerCase())) continue
+              seen.add(p.name.toLowerCase())
+              const hasMember = (snapshot.members || []).some(
+                (m) => !m.isBot && (m.project || '').trim().toLowerCase() === p.name.toLowerCase()
+              )
+              projs.push({ name: p.name, empty: !hasMember, noWs: !p.defaultWorkspaceId })
+            }
+            for (const m of snapshot.members || []) {
+              if (m.isBot) continue
+              const pName = (m.project || m.workspaceName || '').trim()
+              if (!pName || seen.has(pName.toLowerCase())) continue
+              seen.add(pName.toLowerCase())
+              projs.push({ name: pName, empty: false, noWs: false })
+            }
+            projs.sort((a, b) => a.name.localeCompare(b.name))
+            for (const p of projs) {
+              const opt = document.createElement('option')
+              opt.value = p.name
+              const extra = p.empty ? ` · ${t('cmdEmptyBadge')}` : ''
+              opt.textContent = `📁 ${p.name}${extra}`
+              cmdTargetSelect.appendChild(opt)
+            }
+          }
+
+          if (preferredValue) {
+            const exists = [...cmdTargetSelect.options].some((o) => o.value === preferredValue)
+            if (exists) cmdTargetSelect.value = preferredValue
+          }
+          updateCmdSpawnNoteAndAgent()
+        }
+
+        function applyCommandI18n() {
+          commandModalTitle.textContent = t('commandModalTitle')
+          cmdTargetTypeLabel.textContent = t('cmdTargetTypeLabel')
+          cmdTabMember.textContent = t('cmdTabMember')
+          cmdTabBot.textContent = t('cmdTabBot')
+          cmdTabProject.textContent = t('cmdTabProject')
+          cmdTargetLabel.textContent = t('cmdTargetLabel')
+          cmdAgentLabel.textContent = t('cmdAgentLabel')
+          if (cmdSurfaceLabel) cmdSurfaceLabel.textContent = t('cmdSurfaceLabel')
+          if (cmdSurfaceChat) cmdSurfaceChat.textContent = t('cmdSurfaceChat')
+          if (cmdSurfaceTerminal) cmdSurfaceTerminal.textContent = t('cmdSurfaceTerminal')
+          cmdSubjectLabel.textContent = t('cmdSubjectLabel')
+          cmdSubjectInput.placeholder = t('cmdSubjectPlaceholder')
+          cmdPromptLabel.textContent = t('cmdPromptLabel')
+          cmdPromptInput.placeholder = t('cmdPromptPlaceholder')
+          cmdCancelBtn.textContent = t('cmdCancel')
+          if (cmdSubmitBtn.dataset.busy !== '1') {
+            cmdSubmitBtn.textContent = t('cmdSubmit')
+          }
+        }
+
+        function closeCommandModal() {
+          commandOverlay.classList.remove('open')
+          showCmdError('')
+          updateShiftHoverHint()
+        }
+
+        async function openCommandModal({ fromMemberId, targetType = 'member', targetValue = '' }) {
+          exitCommandPickMode()
+          const from = (snapshot.members || []).find((m) => m.id === fromMemberId)
+          if (!from) return
+          commandModalState = { fromMemberId, targetType, selectedTargetKey: targetValue, surface: 'chat' }
+          applyCommandI18n()
+          commandModalSub.textContent = t('commandModalFrom', memberDisplayLabel(from))
+          cmdSubjectInput.value = ''
+          cmdPromptInput.value = ''
+          showCmdError('')
+          syncCmdTabs()
+          syncCmdSurfaceTabs()
+          populateCmdAgentSelect(from.agentKind || null)
+          populateCmdTargetSelect(targetValue)
+          commandOverlay.classList.add('open')
+          updateShiftHoverHint()
+          setTimeout(() => cmdPromptInput.focus(), 40)
+
+          if (window.orca?.plugin?.request) {
+            try {
+              const res = await orca.plugin.request('office.listCommandTargets')
+              if (res && res.ok) {
+                commandTargetsCache = {
+                  bots: res.bots || [],
+                  projects: res.projects || [],
+                  installedAgents: res.installedAgents || []
+                }
+                if (commandOverlay.classList.contains('open')) {
+                  populateCmdAgentSelect(from.agentKind || null)
+                  populateCmdTargetSelect(cmdTargetSelect.value || targetValue)
+                }
+              }
+            } catch {
+              // keep canvas-derived fallback targets
+            }
+          }
         }
         let activeFilter = 'all'
         let selectedId = null
@@ -1951,6 +2766,11 @@
         lockLayoutBtn.addEventListener('click', () => {
           layoutUnlocked = !layoutUnlocked
           updateLockButton()
+          if (layoutUnlocked) {
+            exitCommandPickMode()
+            commandDragState.active = false
+          }
+          updateShiftHoverHint()
         })
 
         const resetConfirmOverlay = document.getElementById('resetConfirmOverlay')
@@ -2085,9 +2905,26 @@
         })
 
         window.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && resetConfirmOverlay.classList.contains('open')) {
-            e.preventDefault()
-            closeResetConfirm()
+          if (e.key === 'Escape') {
+            if (commandOverlay.classList.contains('open')) {
+              e.preventDefault()
+              closeCommandModal()
+              return
+            }
+            if (commandPickMode) {
+              e.preventDefault()
+              exitCommandPickMode()
+              return
+            }
+            if (commandDragState.active) {
+              e.preventDefault()
+              commandDragState.active = false
+              return
+            }
+            if (resetConfirmOverlay.classList.contains('open')) {
+              e.preventDefault()
+              closeResetConfirm()
+            }
           }
         })
 
@@ -2936,6 +3773,58 @@
           if (member.agentKind) metaParts.push(`🤖 ${member.agentKind}`)
           if (member.sinceAt) metaParts.push(`⏱ ${formatAgo(member.sinceAt)}`)
           detailMeta.textContent = metaParts.join('  ·  ')
+          if (commandBtn) {
+            commandBtn.textContent = t('commandBtn')
+            commandBtn.title = t('commandBtnTitle')
+          }
+          if (detailCommands) {
+            const links = (snapshot.commandLinks || []).filter(
+              (l) =>
+                l.fromMemberId === member.id ||
+                l.toMemberId === member.id ||
+                (member.orcaSessionId && l.toOrcaSessionId === member.orcaSessionId) ||
+                (member.terminalId && l.toTerminalId === member.terminalId)
+            )
+            if (links.length === 0) {
+              detailCommands.classList.add('hidden')
+              detailCommands.innerHTML = ''
+            } else {
+              detailCommands.classList.remove('hidden')
+              detailCommands.innerHTML = ''
+              const titleEl = document.createElement('div')
+              titleEl.className = 'detail-commands-title'
+              titleEl.textContent = t('cmdSectionTitle')
+              detailCommands.appendChild(titleEl)
+              for (const l of links.slice(-5).reverse()) {
+                const row = document.createElement('div')
+                row.className = `detail-cmd-row${l.status === 'failed' ? ' failed' : ''}`
+                const span = document.createElement('span')
+                span.className = 'detail-cmd-text'
+                const isOut = l.fromMemberId === member.id
+                const dir = isOut ? t('cmdOutgoing', l.toName || l.toZoneTitle) : t('cmdIncoming', l.fromName)
+                span.textContent = `${dir} · ${l.subject || l.prompt}`
+                span.title = l.error ? `${l.prompt}\n(${l.error})` : l.prompt
+                const del = document.createElement('button')
+                del.type = 'button'
+                del.className = 'detail-cmd-del'
+                del.textContent = '✕'
+                del.title = t('cmdDeleteTitle')
+                del.addEventListener('click', async (ev) => {
+                  ev.stopPropagation()
+                  try {
+                    await orca.plugin.request('office.deleteCommandLink', { id: l.id })
+                    snapshot.commandLinks = (snapshot.commandLinks || []).filter((x) => x.id !== l.id)
+                    renderDetailCard()
+                  } catch {
+                    // ignore
+                  }
+                })
+                row.appendChild(span)
+                row.appendChild(del)
+                detailCommands.appendChild(row)
+              }
+            }
+          }
         }
 
         // ---- Low-level Isometric Primitives ----
@@ -4218,6 +5107,99 @@
             }
           }
 
+          // 7d. Explicit command arcs (persisted delegation relationships)
+          function resolveZoneAnchor(zoneId) {
+            const z = lastPlacedZones.find((r) => r.id === zoneId)
+            if (!z) return null
+            const c = iso(z.gx + z.gw / 2, z.gy + z.gh / 2, 18)
+            return { x: c.x, y: c.y, gx: z.gx + z.gw / 2, gy: z.gy + z.gh / 2 }
+          }
+          function resolveCommandTargetAnchor(link) {
+            const hasConcreteTarget = Boolean(
+              link.targetType === 'member' ||
+              link.toMemberId ||
+              link.toOrcaSessionId ||
+              link.toTerminalId
+            )
+            if (link.toMemberId) {
+              const direct = characterHeadPos.get(link.toMemberId)
+              if (direct) return direct
+            }
+            if (link.toOrcaSessionId) {
+              for (const [, pos] of characterHeadPos) {
+                if (pos.member.orcaSessionId === link.toOrcaSessionId) return pos
+              }
+            }
+            if (link.toTerminalId) {
+              for (const [, pos] of characterHeadPos) {
+                if (pos.member.terminalId === link.toTerminalId) return pos
+              }
+            }
+            if (hasConcreteTarget) return null
+            if (link.toZoneId) {
+              const zAnchor = resolveZoneAnchor(link.toZoneId)
+              if (zAnchor) return zAnchor
+            }
+            return null
+          }
+          for (const link of snapshot.commandLinks || []) {
+            const from = characterHeadPos.get(link.fromMemberId)
+            const to = resolveCommandTargetAnchor(link)
+            if (!from || !to) continue
+            const color = link.status === 'failed' ? '#d04648' : '#d98a2b'
+            drawOverheadArc(from, to, color, [6, 4], -(tick * 0.34), true, 1.15)
+          }
+
+          // 7e. Live preview arc & target highlight during command pick or Shift+drag
+          const liveCmdFromId = commandDragState.active
+            ? commandDragState.fromMemberId
+            : commandPickMode
+              ? commandPickMode.fromMemberId
+              : null
+          if (liveCmdFromId) {
+            const from = characterHeadPos.get(liveCmdFromId)
+            const hoverMemId = commandDragState.active
+              ? commandDragState.hoverMemberId
+              : commandPickMode?.hoverMemberId
+            const hoverZone = commandDragState.active
+              ? commandDragState.hoverZone
+              : commandPickMode?.hoverZone
+            if (hoverZone && !hoverMemId) {
+              ctx.save()
+              const p0 = iso(hoverZone.gx, hoverZone.gy, 0.5)
+              const p1 = iso(hoverZone.gx + hoverZone.gw, hoverZone.gy, 0.5)
+              const p2 = iso(hoverZone.gx + hoverZone.gw, hoverZone.gy + hoverZone.gh, 0.5)
+              const p3 = iso(hoverZone.gx, hoverZone.gy + hoverZone.gh, 0.5)
+              ctx.beginPath()
+              ctx.moveTo(p0.x, p0.y)
+              ctx.lineTo(p1.x, p1.y)
+              ctx.lineTo(p2.x, p2.y)
+              ctx.lineTo(p3.x, p3.y)
+              ctx.closePath()
+              ctx.fillStyle = 'rgba(217, 138, 43, 0.14)'
+              ctx.fill()
+              ctx.strokeStyle = '#d98a2b'
+              ctx.lineWidth = 2.2
+              ctx.setLineDash([6, 4])
+              ctx.stroke()
+              ctx.restore()
+            }
+            if (from) {
+              let targetPt = null
+              if (hoverMemId && hoverMemId !== liveCmdFromId) {
+                targetPt = characterHeadPos.get(hoverMemId) || null
+              } else if (hoverZone) {
+                const c = iso(hoverZone.gx + hoverZone.gw / 2, hoverZone.gy + hoverZone.gh / 2, 14)
+                targetPt = { x: c.x, y: c.y }
+              } else if (commandDragState.active) {
+                targetPt = { x: commandDragState.worldX, y: commandDragState.worldY }
+              }
+              if (targetPt) {
+                drawOverheadArc(from, targetPt, '#d98a2b', [5, 4], -(tick * 0.4), true, 1.05)
+              }
+            }
+          }
+
           // Empty state message
           if (members.length === 0 && activeFilter === 'all') {
             const c = iso(gridW / 2, gridH / 2, 16)
@@ -4578,6 +5560,42 @@
         canvas.addEventListener('mousedown', (ev) => {
           if (ev.button !== 0) return
           const pos = screenToWorld(ev)
+          if (commandPickMode) {
+            const hit = hitTest(pos.x, pos.y)
+            if (hit && hit.id !== commandPickMode.fromMemberId) {
+              void openCommandModal({
+                fromMemberId: commandPickMode.fromMemberId,
+                targetType: 'member',
+                targetValue: hit.id
+              })
+              return
+            }
+            const room = hitTestRoom(pos.x, pos.y)
+            if (room) {
+              void openCommandModal({
+                fromMemberId: commandPickMode.fromMemberId,
+                targetType: room.isBot ? 'bot-zone' : 'project-zone',
+                targetValue: room.title
+              })
+              return
+            }
+            return
+          }
+          if (!layoutUnlocked && ev.shiftKey) {
+            const hit = hitTest(pos.x, pos.y)
+            if (hit) {
+              commandDragState = {
+                active: true,
+                fromMemberId: hit.id,
+                worldX: pos.x,
+                worldY: pos.y,
+                hoverMemberId: null,
+                hoverZone: null
+              }
+              updateShiftHoverHint()
+              return
+            }
+          }
           if (layoutUnlocked) {
             // Priority 1: Platform resize handles
             const handle = hitTestResizeHandle(pos.x, pos.y)
@@ -4908,10 +5926,59 @@
           canvas.classList.remove('can-grab')
           const hit = hitTest(pos.x, pos.y)
           hoveredId = hit ? hit.id : null
+          if (commandDragState.active) {
+            commandDragState.worldX = pos.x
+            commandDragState.worldY = pos.y
+            commandDragState.hoverMemberId =
+              hit && hit.id !== commandDragState.fromMemberId ? hit.id : null
+            commandDragState.hoverZone = commandDragState.hoverMemberId
+              ? null
+              : hitTestRoom(pos.x, pos.y)
+            canvas.classList.add('pointing')
+            updateShiftHoverHint()
+            return
+          }
+          if (commandPickMode) {
+            commandPickMode.hoverMemberId =
+              hit && hit.id !== commandPickMode.fromMemberId ? hit.id : null
+            commandPickMode.hoverZone = commandPickMode.hoverMemberId
+              ? null
+              : hitTestRoom(pos.x, pos.y)
+            canvas.classList.toggle(
+              'pointing',
+              Boolean(commandPickMode.hoverMemberId || commandPickMode.hoverZone)
+            )
+            updateShiftHoverHint()
+            return
+          }
           canvas.classList.toggle('pointing', Boolean(hoveredId))
+          updateShiftHoverHint()
         })
 
         window.addEventListener('mouseup', (ev) => {
+          if (commandDragState.active) {
+            const fromId = commandDragState.fromMemberId
+            const targetMemId = commandDragState.hoverMemberId
+            const targetZone = commandDragState.hoverZone
+            commandDragState.active = false
+            commandDragState.hoverMemberId = null
+            commandDragState.hoverZone = null
+            if (targetMemId && targetMemId !== fromId) {
+              void openCommandModal({
+                fromMemberId: fromId,
+                targetType: 'member',
+                targetValue: targetMemId
+              })
+            } else if (targetZone) {
+              void openCommandModal({
+                fromMemberId: fromId,
+                targetType: targetZone.isBot ? 'bot-zone' : 'project-zone',
+                targetValue: targetZone.title
+              })
+            }
+            updateShiftHoverHint()
+            return
+          }
           if (!dragState.active) return
           const wasDrag = dragState.moved
           const mode = dragState.mode
@@ -4977,6 +6044,7 @@
           hoveredRoomId = null
           hoveredSignpostRoomId = null
           canvas.classList.remove('pointing', 'can-grab', 'resize-gx', 'resize-gy')
+          updateShiftHoverHint()
         })
 
         canvas.addEventListener(
@@ -5084,6 +6152,119 @@
 
         focusBtn.addEventListener('click', () => {
           void focusSelected()
+        })
+
+        commandBtn.addEventListener('click', () => {
+          if (!selectedId) return
+          enterCommandPickMode(selectedId)
+        })
+
+        commandPickCancelBtn.addEventListener('click', () => {
+          exitCommandPickMode()
+        })
+
+        commandPickSearchBtn.addEventListener('click', () => {
+          if (!commandPickMode) return
+          const fromId = commandPickMode.fromMemberId
+          void openCommandModal({ fromMemberId: fromId, targetType: 'bot-zone', targetValue: '' })
+        })
+
+        for (const tab of [cmdTabMember, cmdTabBot, cmdTabProject]) {
+          tab.addEventListener('click', () => {
+            const tt = tab.getAttribute('data-type') || 'member'
+            commandModalState.targetType = tt
+            syncCmdTabs()
+            populateCmdTargetSelect('')
+          })
+        }
+
+        for (const tab of [cmdSurfaceChat, cmdSurfaceTerminal]) {
+          if (!tab) continue
+          tab.addEventListener('click', () => {
+            const s = tab.getAttribute('data-surface') === 'terminal' ? 'terminal' : 'chat'
+            commandModalState.surface = s
+            syncCmdSurfaceTabs()
+          })
+        }
+
+        cmdTargetSelect.addEventListener('change', () => {
+          updateCmdSpawnNoteAndAgent()
+        })
+
+        commandModalClose.addEventListener('click', () => closeCommandModal())
+        cmdCancelBtn.addEventListener('click', () => closeCommandModal())
+        commandOverlay.addEventListener('click', (ev) => {
+          if (ev.target === commandOverlay) closeCommandModal()
+        })
+
+        cmdSubmitBtn.addEventListener('click', async () => {
+          if (cmdSubmitBtn.dataset.busy === '1') return
+          const fromId = commandModalState.fromMemberId
+          const targetType = commandModalState.targetType
+          const targetVal = cmdTargetSelect.value
+          const prompt = cmdPromptInput.value.trim()
+          const subject = cmdSubjectInput.value.trim()
+          if (!targetVal) {
+            showCmdError(t('cmdErrorNoTarget'))
+            return
+          }
+          if (!prompt) {
+            showCmdError(t('cmdErrorEmpty'))
+            cmdPromptInput.focus()
+            return
+          }
+          showCmdError('')
+          cmdSubmitBtn.dataset.busy = '1'
+          cmdSubmitBtn.disabled = true
+          cmdSubmitBtn.textContent = t('cmdSubmitting')
+          try {
+            const payload = {
+              fromMemberId: fromId,
+              targetType,
+              subject,
+              prompt,
+              agentKind: cmdAgentSelect.value || null,
+              surface: commandModalState.surface === 'terminal' ? 'terminal' : 'chat'
+            }
+            if (targetType === 'member') {
+              payload.toMemberId = targetVal
+            } else if (targetType === 'bot-zone') {
+              payload.toZoneTitle = targetVal
+            } else {
+              payload.toZoneTitle = targetVal
+              const proj = (commandTargetsCache.projects || []).find((p) => p.name === targetVal)
+              if (proj) {
+                payload.toProjectId = proj.id || null
+                payload.toHostId = proj.hostId || null
+                payload.toWorkspaceId = proj.defaultWorkspaceId || null
+              }
+            }
+            const res = await orca.plugin.request('office.dispatchCommand', payload)
+            if (res?.link) {
+              snapshot.commandLinks = [...(snapshot.commandLinks || []), res.link]
+              renderDetailCard()
+            }
+            if (!res?.ok) {
+              showCmdError(res?.error || 'Dispatch failed')
+              return
+            }
+            closeCommandModal()
+            if (window.orca?.plugin?.request) {
+              void orca.plugin.request('office.getSnapshot').then((data) => {
+                if (data) {
+                  snapshot = data
+                  renderDetailCard()
+                  renderRecentFeed()
+                }
+              }).catch(() => {})
+            }
+          } catch (err) {
+            showCmdError(err instanceof Error ? err.message : String(err))
+          } finally {
+            cmdSubmitBtn.dataset.busy = '0'
+            cmdSubmitBtn.disabled = false
+            cmdSubmitBtn.textContent = t('cmdSubmit')
+          }
         })
 
         const historyOverlay = document.getElementById('historyOverlay')

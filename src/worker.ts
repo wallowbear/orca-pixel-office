@@ -270,8 +270,66 @@ export interface OfficeMember {
   focused: boolean
 }
 
+export interface CommandLink {
+  id: string
+  fromMemberId: string
+  fromName: string
+  fromWorkspaceId: string
+  fromOrcaSessionId: string | null
+  fromTerminalId: string | null
+  targetType: 'member' | 'bot-zone' | 'project-zone'
+  toMemberId: string | null
+  toName: string
+  toWorkspaceId: string | null
+  toZoneId: string
+  toZoneTitle: string
+  toOrcaSessionId: string | null
+  toTerminalId: string | null
+  subject: string
+  prompt: string
+  agentKind: string | null
+  status: 'dispatched' | 'failed'
+  error?: string
+  createdAt: number
+}
+
+const COMMAND_LINKS_STORAGE_KEY = 'pixel-office.commandLinks.v1'
+const MAX_COMMAND_LINKS = 100
+let cachedCommandLinks: CommandLink[] | null = null
+
+async function loadCommandLinks(orca: OrcaWorkerApi): Promise<CommandLink[]> {
+  if (cachedCommandLinks) return cachedCommandLinks
+  if (!orca.host.has('storage.get')) {
+    cachedCommandLinks = []
+    return cachedCommandLinks
+  }
+  try {
+    const res = await orca.host.call('storage.get', { key: COMMAND_LINKS_STORAGE_KEY })
+    const raw = res?.value
+    cachedCommandLinks = Array.isArray(raw) ? (raw as unknown as CommandLink[]) : []
+  } catch {
+    cachedCommandLinks = []
+  }
+  return cachedCommandLinks
+}
+
+async function saveCommandLinks(orca: OrcaWorkerApi, links: CommandLink[]): Promise<void> {
+  const trimmed = links.slice(-MAX_COMMAND_LINKS)
+  cachedCommandLinks = trimmed
+  if (!orca.host.has('storage.set')) return
+  try {
+    await orca.host.call('storage.set', {
+      key: COMMAND_LINKS_STORAGE_KEY,
+      value: trimmed as unknown as import('orca/host').JsonValue
+    })
+  } catch (err) {
+    orca.log(`Failed to persist command links: ${String(err)}`)
+  }
+}
+
 export interface OfficeSnapshot {
   members: OfficeMember[]
+  commandLinks: CommandLink[]
   focusedWorkspaceId: string | null
   updatedAt: number
   counts: {
@@ -734,8 +792,11 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
     idle: members.filter((m) => m.state === 'idle').length
   }
 
+  const commandLinks = await loadCommandLinks(orca)
+
   return {
     members,
+    commandLinks,
     focusedWorkspaceId,
     updatedAt: now,
     counts
@@ -918,6 +979,477 @@ export default function activate(orca: OrcaWorkerApi): void {
       orca.log(`open project session failed: ${String(err)}`)
       return { ok: false, mode: 'error' }
     }
+  })
+
+  orca.panels.handle('office.listCommandTargets', async () => {
+    const [botOut, agentOut, listRes, projRes] = await Promise.all([
+      runOrca(['bot', 'list', '--json']).catch(() => ''),
+      runOrca(['agent', 'installed', '--json']).catch(() => ''),
+      orca.host.call('workspace.list', { includeStatus: true }).catch(() => ({ workspaces: [] })),
+      orca.host.has('project.list')
+        ? orca.host.call('project.list', {}).catch(() => ({ projects: [] }))
+        : Promise.resolve({ projects: [] })
+    ])
+
+    let bots: Array<{
+      id: string
+      name: string
+      agent: string | null
+      paused: boolean
+      chatCount: number
+    }> = []
+    if (botOut) {
+      try {
+        const parsed = JSON.parse(botOut) as {
+          result?: {
+            bots?: Array<{
+              id?: string
+              name?: string
+              agent?: string | null
+              paused?: boolean
+              chats?: { count?: number }
+            }>
+          }
+        }
+        bots = (parsed.result?.bots ?? [])
+          .filter((b) => Boolean(b.name))
+          .map((b) => ({
+            id: b.id || b.name!,
+            name: b.name!.trim(),
+            agent: b.agent || null,
+            paused: Boolean(b.paused),
+            chatCount: Number(b.chats?.count ?? 0)
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      } catch {
+        // ignore malformed bot list
+      }
+    }
+
+    let installedAgents: Array<{ id: string; name: string; default: boolean }> = []
+    if (agentOut) {
+      try {
+        const parsed = JSON.parse(agentOut) as {
+          result?: {
+            agents?: Array<{ id?: string; name?: string; default?: boolean }>
+          }
+        }
+        installedAgents = (parsed.result?.agents ?? [])
+          .filter((a) => Boolean(a.id))
+          .map((a) => ({
+            id: a.id!,
+            name: a.name || a.id!,
+            default: Boolean(a.default)
+          }))
+      } catch {
+        // ignore malformed agent list
+      }
+    }
+
+    const workspaces = listRes.workspaces ?? []
+    const firstWsByProjectId = new Map<string, string>()
+    const firstWsByProjectName = new Map<string, string>()
+    for (const ws of workspaces) {
+      const rawProj = (ws.project || '').trim()
+      const isBot =
+        rawProj.toLowerCase() === 'bots' ||
+        (typeof ws.path === 'string' && ws.path.includes('/.orca/bots/'))
+      if (isBot) continue
+      if (ws.projectId && !firstWsByProjectId.has(ws.projectId)) {
+        firstWsByProjectId.set(ws.projectId, ws.id)
+      }
+      const pName = (rawProj || ws.name || '').trim()
+      if (pName && !firstWsByProjectName.has(pName.toLowerCase())) {
+        firstWsByProjectName.set(pName.toLowerCase(), ws.id)
+      }
+    }
+
+    const projectMap = new Map<
+      string,
+      {
+        id: string
+        name: string
+        hostId: string | null
+        defaultWorkspaceId: string | null
+      }
+    >()
+    for (const p of projRes.projects ?? []) {
+      const name = (p.name || '').trim()
+      if (!name) continue
+      const key = name.toLowerCase()
+      projectMap.set(key, {
+        id: p.id,
+        name,
+        hostId: p.hostId ?? null,
+        defaultWorkspaceId: firstWsByProjectId.get(p.id) ?? firstWsByProjectName.get(key) ?? null
+      })
+    }
+    for (const ws of workspaces) {
+      const rawProj = (ws.project || '').trim()
+      const isBot =
+        rawProj.toLowerCase() === 'bots' ||
+        (typeof ws.path === 'string' && ws.path.includes('/.orca/bots/'))
+      if (isBot) continue
+      const name = (rawProj || ws.name || '').trim()
+      if (!name) continue
+      const key = name.toLowerCase()
+      if (!projectMap.has(key)) {
+        projectMap.set(key, {
+          id: ws.projectId || ws.id,
+          name,
+          hostId: ws.hostId ?? null,
+          defaultWorkspaceId: ws.id
+        })
+      }
+    }
+
+    const projects = [...projectMap.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return { ok: true, bots, projects, installedAgents }
+  })
+
+  orca.panels.handle('office.getCommandLinks', async () => {
+    const links = await loadCommandLinks(orca)
+    return { ok: true, links }
+  })
+
+  orca.panels.handle('office.deleteCommandLink', async (input) => {
+    const req = (input ?? {}) as { id?: string }
+    const id = (req.id || '').trim()
+    if (!id) return { ok: false }
+    const links = await loadCommandLinks(orca)
+    const next = links.filter((l) => l.id !== id)
+    await saveCommandLinks(orca, next)
+    schedulePush()
+    return { ok: true }
+  })
+
+  orca.panels.handle('office.dispatchCommand', async (input) => {
+    const req = (input ?? {}) as {
+      fromMemberId?: string
+      targetType?: 'member' | 'bot-zone' | 'project-zone'
+      toMemberId?: string | null
+      toZoneTitle?: string
+      toProjectId?: string | null
+      toHostId?: string | null
+      toWorkspaceId?: string | null
+      subject?: string
+      prompt?: string
+      agentKind?: string | null
+      surface?: 'chat' | 'terminal'
+    }
+    const launchSurface: 'chat' | 'terminal' = req.surface === 'terminal' ? 'terminal' : 'chat'
+    const prompt = (req.prompt || '').trim()
+    const targetType = req.targetType
+    if (!prompt || !targetType) {
+      return { ok: false, error: 'Missing prompt or targetType' }
+    }
+
+    const snapshot = await buildSnapshot(orca)
+    const from = snapshot.members.find((m) => m.id === req.fromMemberId)
+    if (!from) {
+      return { ok: false, error: 'Source character not found' }
+    }
+
+    const subject = (req.subject || '').trim() || prompt.replace(/\s+/g, ' ').slice(0, 32)
+    const fromName = (from.name || '').trim()
+    const fromTask = (from.taskTitle || '').trim()
+    const fromIsGeneric =
+      !fromName ||
+      fromName.toLowerCase() === (from.branch || '').trim().toLowerCase() ||
+      fromName.toLowerCase() === (from.workspaceName || '').trim().toLowerCase()
+    const senderLabel = (fromIsGeneric && fromTask) ? fromTask : (fromName || fromTask || from.workspaceName || from.project || 'Office Agent')
+    const senderZone = from.project || from.workspaceName || ''
+    const senderHeader = senderZone && senderZone !== senderLabel
+      ? `[来自: ${senderLabel} / ${senderZone}]`
+      : `[来自: ${senderLabel}]`
+    const formattedPrompt = `${senderHeader}\n${prompt}`
+    // Orca forbids manually declaring --from for chat sessions (`session_caller_chat_not_declarable`).
+    // Only pass --from for terminal handles; chat senders are identified via formattedPrompt header.
+    const senderHandle = from.terminalId && !from.terminalId.startsWith('orca_session_id:')
+      ? from.terminalId
+      : null
+
+    let toMemberId: string | null = null
+    let toName = ''
+    let toWorkspaceId: string | null = req.toWorkspaceId || null
+    let toZoneId = ''
+    let toZoneTitle = (req.toZoneTitle || '').trim()
+    let toOrcaSessionId: string | null = null
+    let toTerminalId: string | null = null
+    let agentUsed: string | null = (req.agentKind || '').trim() || from.agentKind || null
+    let status: 'dispatched' | 'failed' = 'dispatched'
+    let errorMsg: string | undefined
+
+    const pickChatId = (parsed: unknown): string | null => {
+      if (!parsed || typeof parsed !== 'object') return null
+      const p = parsed as Record<string, unknown>
+      const r = (p.result && typeof p.result === 'object' ? p.result : p) as Record<string, unknown>
+      const candidates = [
+        r.chatId,
+        r.orcaSessionId,
+        r.sessionId,
+        (r.chat as Record<string, unknown> | undefined)?.id,
+        (r.delivery as Record<string, unknown> | undefined)?.chatId
+      ]
+      for (const c of candidates) {
+        if (typeof c === 'string' && c.trim()) return c.trim()
+      }
+      return null
+    }
+
+    const parseLaunchIds = (stdout: string): { orcaSessionId: string | null; terminalId: string | null } => {
+      let createdSessionId: string | null = null
+      let createdTerminalId: string | null = null
+      try {
+        const parsed = JSON.parse(stdout) as Record<string, unknown>
+        const r = (parsed.result && typeof parsed.result === 'object' ? parsed.result : parsed) as Record<string, unknown>
+        const outcome = (r.outcome && typeof r.outcome === 'object' ? r.outcome : {}) as Record<string, unknown>
+        const receipt = (r.receipt && typeof r.receipt === 'object' ? r.receipt : {}) as Record<string, unknown>
+        const sessCandidate =
+          outcome.orcaSessionId ?? outcome.sessionId ?? r.orcaSessionId ?? r.sessionId ?? r.chatId ?? receipt.orcaSessionId
+        if (typeof sessCandidate === 'string' && sessCandidate.trim()) {
+          createdSessionId = sessCandidate.trim()
+        }
+        const termCandidate = outcome.terminalId ?? r.terminalId ?? receipt.terminalId
+        if (typeof termCandidate === 'string' && termCandidate.trim()) {
+          createdTerminalId = termCandidate.trim()
+        }
+      } catch {
+        // ignore JSON parse issues if launch already succeeded
+      }
+      return { orcaSessionId: createdSessionId, terminalId: createdTerminalId }
+    }
+
+    const launchAgentInWorkspace = async (
+      wsId: string,
+      chosenAgent: string,
+      surface: 'chat' | 'terminal'
+    ): Promise<{ orcaSessionId: string | null; terminalId: string | null }> => {
+      const listRes = await orca.host.call('workspace.list', { includeStatus: true }).catch(() => ({ workspaces: [] }))
+      const ws = (listRes.workspaces ?? []).find((w) => w.id === wsId)
+      if (ws?.path) {
+        const stdout = await runOrca(
+          [
+            'agent', 'launch',
+            '--agent', chosenAgent,
+            '--worktree', `path:${ws.path}`,
+            '--prompt', formattedPrompt,
+            '--surface', surface,
+            '--json'
+          ],
+          20000
+        )
+        return parseLaunchIds(stdout)
+      }
+      if (orca.host.has('agent.launch')) {
+        const launched = await orca.host.call('agent.launch', {
+          workspaceId: wsId,
+          agent: chosenAgent,
+          prompt: formattedPrompt
+        })
+        return { orcaSessionId: null, terminalId: launched.terminalId || null }
+      }
+      throw new Error('Cannot resolve workspace path to launch agent')
+    }
+
+    // Note: `orca orchestration send` requires a live calling terminal (`no_active_sender_terminal`)
+    // and forbids declaring a chat session as --from (`session_caller_chat_not_declarable`).
+    // From a plugin worker, use `orca agent send` for existing chats and `orca agent launch --surface chat`
+    // for spawning a new Bot chat.
+    const launchNewBotChat = async (
+      botName: string
+    ): Promise<{ orcaSessionId: string | null; terminalId: string | null; workspaceId: string | null; agent: string }> => {
+      const [listRes, botOut] = await Promise.all([
+        orca.host.call('workspace.list', { includeStatus: true }).catch(() => ({ workspaces: [] })),
+        runOrca(['bot', 'list', '--json']).catch(() => '')
+      ])
+      const lower = botName.trim().toLowerCase()
+      const botWs = (listRes.workspaces ?? []).find((ws) => {
+        const rawProj = (ws.project || '').trim().toLowerCase()
+        const isBotWs =
+          rawProj === 'bots' ||
+          (typeof ws.path === 'string' && ws.path.includes('/.orca/bots/'))
+        return isBotWs && (ws.name || '').trim().toLowerCase() === lower
+      })
+      let botAgent = ''
+      if (botOut) {
+        try {
+          const parsed = JSON.parse(botOut) as {
+            result?: { bots?: Array<{ name?: string; agent?: string | null }> }
+          }
+          const hit = (parsed.result?.bots ?? []).find(
+            (b) => (b.name || '').trim().toLowerCase() === lower
+          )
+          if (hit?.agent) botAgent = hit.agent.trim()
+        } catch {
+          // ignore
+        }
+      }
+      const chosenAgent = botAgent || agentUsed || 'antigravity'
+      if (!botWs?.path) {
+        throw new Error(`Cannot find workspace path for Bot "${botName}"`)
+      }
+      const stdout = await runOrca(
+        [
+          'agent', 'launch',
+          '--agent', chosenAgent,
+          '--worktree', `path:${botWs.path}`,
+          '--prompt', formattedPrompt,
+          '--surface', 'chat',
+          '--json'
+        ],
+        20000
+      )
+      let createdSessionId: string | null = null
+      let createdTerminalId: string | null = null
+      try {
+        const parsed = JSON.parse(stdout) as Record<string, unknown>
+        const r = (parsed.result && typeof parsed.result === 'object' ? parsed.result : parsed) as Record<string, unknown>
+        const outcome = (r.outcome && typeof r.outcome === 'object' ? r.outcome : {}) as Record<string, unknown>
+        const receipt = (r.receipt && typeof r.receipt === 'object' ? r.receipt : {}) as Record<string, unknown>
+        const sessCandidate =
+          outcome.orcaSessionId ?? outcome.sessionId ?? r.orcaSessionId ?? r.sessionId ?? r.chatId ?? receipt.orcaSessionId
+        if (typeof sessCandidate === 'string' && sessCandidate.trim()) {
+          createdSessionId = sessCandidate.trim()
+        }
+        const termCandidate = outcome.terminalId ?? r.terminalId ?? receipt.terminalId
+        if (typeof termCandidate === 'string' && termCandidate.trim()) {
+          createdTerminalId = termCandidate.trim()
+        }
+      } catch {
+        // ignore JSON parse issues if launch already succeeded
+      }
+      return {
+        orcaSessionId: createdSessionId,
+        terminalId: createdTerminalId,
+        workspaceId: botWs.id,
+        agent: chosenAgent
+      }
+    }
+
+    try {
+      if (targetType === 'member') {
+        const target = snapshot.members.find((m) => m.id === req.toMemberId)
+        if (!target) throw new Error('Target character not found')
+        if (target.id === from.id) throw new Error('Cannot command self')
+
+        toMemberId = target.id
+        toName = target.name || target.workspaceName
+        toWorkspaceId = target.workspaceId
+        toZoneTitle = target.project || target.workspaceName
+        toZoneId = target.isBot ? `bot:${toZoneTitle}` : `proj:${toZoneTitle}`
+        toOrcaSessionId = target.orcaSessionId
+        toTerminalId = target.terminalId
+
+        if (target.isBot && target.orcaSessionId) {
+          await runOrca(
+            ['agent', 'send', `orca_session_id:${target.orcaSessionId}`, formattedPrompt, '--json'],
+            15000
+          )
+        } else if (!target.isBot && target.terminalId && orca.host.has('terminal.sendText')) {
+          await orca.host.call('terminal.sendText', {
+            terminalId: target.terminalId,
+            text: formattedPrompt,
+            enter: true
+          })
+        } else if (!target.isBot && target.orcaSessionId) {
+          await runOrca(['agent', 'send', `orca_session_id:${target.orcaSessionId}`, formattedPrompt, '--json'], 15000)
+        } else if (target.kind === 'workspace') {
+          if (!agentUsed) throw new Error('No agent selected for launching in idle workspace')
+          const launched = await launchAgentInWorkspace(target.workspaceId, agentUsed, launchSurface)
+          toOrcaSessionId = launched.orcaSessionId
+          toTerminalId = launched.terminalId
+        } else if (target.isBot) {
+          const launched = await launchNewBotChat(target.project)
+          toOrcaSessionId = launched.orcaSessionId
+          toTerminalId = launched.terminalId
+          toWorkspaceId = launched.workspaceId
+          agentUsed = launched.agent
+        } else {
+          throw new Error('Target has no active terminal, chat session, or launch capability')
+        }
+      } else if (targetType === 'bot-zone') {
+        const botName = toZoneTitle
+        if (!botName) throw new Error('Target Bot name is required')
+        toZoneId = `bot:${botName}`
+        toName = subject || botName
+        const launched = await launchNewBotChat(botName)
+        toOrcaSessionId = launched.orcaSessionId
+        toTerminalId = launched.terminalId
+        toWorkspaceId = launched.workspaceId
+        agentUsed = launched.agent
+      } else if (targetType === 'project-zone') {
+        const projName = toZoneTitle
+        if (!projName) throw new Error('Target project name is required')
+        toZoneId = `proj:${projName}`
+        toName = subject || projName
+        if (!agentUsed) throw new Error('Please choose an agent to spawn in this project')
+
+        let wsId = toWorkspaceId
+        if (!wsId) {
+          const matchMember = snapshot.members.find(
+            (m) => !m.isBot && (m.project || '').trim().toLowerCase() === projName.toLowerCase()
+          )
+          wsId = matchMember?.workspaceId || null
+        }
+
+        if (wsId) {
+          const launched = await launchAgentInWorkspace(wsId, agentUsed, launchSurface)
+          toWorkspaceId = wsId
+          toOrcaSessionId = launched.orcaSessionId
+          toTerminalId = launched.terminalId
+        } else if (req.toProjectId && orca.host.has('workspace.create')) {
+          const created = await orca.host.call('workspace.create', {
+            projectId: req.toProjectId,
+            ...(req.toHostId ? { hostId: req.toHostId } : {}),
+            open: false
+          })
+          toWorkspaceId = created.workspaceId
+          const launched = await launchAgentInWorkspace(created.workspaceId, agentUsed, launchSurface)
+          toOrcaSessionId = launched.orcaSessionId
+          toTerminalId = launched.terminalId || created.terminalId || null
+        } else {
+          throw new Error('Cannot find a workspace or project ID to spawn an agent')
+        }
+      }
+    } catch (err) {
+      status = 'failed'
+      errorMsg = err instanceof Error ? err.message : String(err)
+      orca.log(`dispatch command failed: ${errorMsg}`)
+    }
+
+    const link: CommandLink = {
+      id: `cmd:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
+      fromMemberId: from.id,
+      fromName: senderLabel,
+      fromWorkspaceId: from.workspaceId,
+      fromOrcaSessionId: from.orcaSessionId,
+      fromTerminalId: from.terminalId,
+      targetType,
+      toMemberId,
+      toName: toName || toZoneTitle,
+      toWorkspaceId,
+      toZoneId,
+      toZoneTitle,
+      toOrcaSessionId,
+      toTerminalId,
+      subject,
+      prompt,
+      agentKind: agentUsed,
+      status,
+      ...(errorMsg ? { error: errorMsg } : {}),
+      createdAt: Date.now()
+    }
+
+    const links = await loadCommandLinks(orca)
+    links.push(link)
+    await saveCommandLinks(orca, links)
+    schedulePush()
+
+    if (status === 'failed') {
+      return { ok: false, error: errorMsg || 'Dispatch failed', link }
+    }
+    return { ok: true, link }
   })
 
   orca.events.on('agent.status.changed', (ev) => {

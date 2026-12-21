@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.18 - 2026-12-21
+
+- **Command dispatch:** Added `⇧ Shift` drag-to-command and a detail card `Command` button to dispatch tasks to existing characters, Bot zones, or Project zones, with persisted orange arcs and a Chat / Terminal launch mode toggle (defaulting to Chat). Fixed the Shift hover hint overlap, removed dangling arcs when a targeted character is deleted, and gave the command dialog a solid white background in light mode (card surface in dark mode).
+- **下达命令连线：** 新增 `⇧ Shift` 拖拽连线命令与详情卡「命令」按钮，支持向已有小人、Bot 区块和项目区块派发任务并绘制橙色命令连线；项目区块与空闲工作区新增「聊天 / 终端」启动方式切换（默认聊天）。修复 Shift 提示气泡遮挡详情卡、目标小人删除后橙色虚线悬空指向房间中心，以及浅色主题下命令弹窗背景透明的问题（现为纯白背景）。
+- **命令送信と接続線：** `⇧ Shift` ドラッグまたは詳細カードの「命令」ボタンから既存キャラ・Bot ゾーン・プロジェクトゾーンへタスクを送信できる機能を追加し、新規起動時のチャット／ターミナル切り替え（初期値：チャット）に対応しました。Shift ヒントの重なり、削除済みキャラへの残存ライン、ライトテーマでモーダル背景が透明になる不具合を修正しました。
+
 ## 0.2.17 - 2026-12-21
 
 - Fixed missing parent–subagent links when agents change order. On macOS, characters and task boards can focus uniquely named project chat tabs using Orca Computer Use with Accessibility permission.
