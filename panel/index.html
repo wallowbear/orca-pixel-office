@@ -1207,6 +1207,72 @@
         min-height: 78px;
         line-height: 1.45;
       }
+      .cmd-advanced {
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        background: rgba(127, 127, 127, 0.04);
+        overflow: hidden;
+      }
+      .cmd-advanced-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+      }
+      .cmd-advanced-toggle:hover {
+        background: rgba(217, 138, 43, 0.08);
+      }
+      .cmd-advanced-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .cmd-advanced-caret {
+        display: inline-block;
+        font-size: 10px;
+        color: var(--ink-muted);
+        transition: transform 0.14s ease;
+      }
+      .cmd-advanced.open .cmd-advanced-caret {
+        transform: rotate(90deg);
+      }
+      .cmd-advanced-summary {
+        font-size: 10.5px;
+        font-weight: 500;
+        color: var(--ink-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .cmd-advanced-body {
+        display: none;
+        flex-direction: column;
+        gap: 9px;
+        padding: 9px 10px 10px;
+        border-top: 1px solid var(--border);
+      }
+      .cmd-advanced.open .cmd-advanced-body {
+        display: flex;
+      }
+      .cmd-model-hint {
+        font-size: 10.5px;
+        color: var(--ink-muted);
+        line-height: 1.35;
+      }
+      .cmd-model-hint.hidden {
+        display: none;
+      }
       .cmd-target-tabs {
         display: flex;
         gap: 6px;
@@ -1389,19 +1455,6 @@
             <select id="cmdTargetSelect"></select>
           </div>
 
-          <div class="cmd-field" id="cmdAgentWrap">
-            <label for="cmdAgentSelect" id="cmdAgentLabel">Agent for New Character</label>
-            <select id="cmdAgentSelect"></select>
-          </div>
-
-          <div class="cmd-field" id="cmdSurfaceWrap">
-            <label id="cmdSurfaceLabel">Launch Mode</label>
-            <div class="cmd-target-tabs">
-              <button type="button" class="cmd-target-tab active" data-surface="chat" id="cmdSurfaceChat">Chat</button>
-              <button type="button" class="cmd-target-tab" data-surface="terminal" id="cmdSurfaceTerminal">Terminal</button>
-            </div>
-          </div>
-
           <div class="cmd-field">
             <label for="cmdSubjectInput" id="cmdSubjectLabel">Title (optional)</label>
             <input type="text" id="cmdSubjectInput" placeholder="Short title for new chat / task" />
@@ -1410,6 +1463,42 @@
           <div class="cmd-field">
             <label for="cmdPromptInput" id="cmdPromptLabel">Command</label>
             <textarea id="cmdPromptInput" placeholder="Describe the task to execute…"></textarea>
+          </div>
+
+          <div class="cmd-advanced" id="cmdAdvancedWrap">
+            <button type="button" class="cmd-advanced-toggle" id="cmdAdvancedToggle" aria-expanded="false">
+              <span class="cmd-advanced-left">
+                <span class="cmd-advanced-caret">▸</span>
+                <span id="cmdAdvancedLabel">Advanced Settings</span>
+              </span>
+              <span class="cmd-advanced-summary" id="cmdAdvancedSummary"></span>
+            </button>
+            <div class="cmd-advanced-body" id="cmdAdvancedBody">
+              <div class="cmd-field" id="cmdAgentWrap">
+                <label for="cmdAgentSelect" id="cmdAgentLabel">Agent for New Character</label>
+                <select id="cmdAgentSelect"></select>
+              </div>
+
+              <div class="cmd-field" id="cmdSurfaceWrap">
+                <label id="cmdSurfaceLabel">Launch Mode</label>
+                <div class="cmd-target-tabs">
+                  <button type="button" class="cmd-target-tab active" data-surface="chat" id="cmdSurfaceChat">Chat</button>
+                  <button type="button" class="cmd-target-tab" data-surface="terminal" id="cmdSurfaceTerminal">Terminal</button>
+                </div>
+              </div>
+
+              <div class="cmd-field" id="cmdModelWrap">
+                <label for="cmdModelSelect" id="cmdModelLabel">Model</label>
+                <select id="cmdModelSelect"></select>
+                <input type="text" id="cmdModelCustomInput" placeholder="e.g. provider/model or model id" style="display: none" />
+                <div class="cmd-model-hint hidden" id="cmdModelHint"></div>
+              </div>
+
+              <div class="cmd-field" id="cmdEffortWrap" style="display: none">
+                <label for="cmdEffortSelect" id="cmdEffortLabel">Reasoning Effort</label>
+                <select id="cmdEffortSelect"></select>
+              </div>
+            </div>
           </div>
 
           <div class="cmd-hint-note" id="cmdSpawnNote"></div>
@@ -1494,6 +1583,10 @@
         const cmdTabProject = document.getElementById('cmdTabProject')
         const cmdTargetLabel = document.getElementById('cmdTargetLabel')
         const cmdTargetSelect = document.getElementById('cmdTargetSelect')
+        const cmdAdvancedWrap = document.getElementById('cmdAdvancedWrap')
+        const cmdAdvancedToggle = document.getElementById('cmdAdvancedToggle')
+        const cmdAdvancedLabel = document.getElementById('cmdAdvancedLabel')
+        const cmdAdvancedSummary = document.getElementById('cmdAdvancedSummary')
         const cmdAgentWrap = document.getElementById('cmdAgentWrap')
         const cmdAgentLabel = document.getElementById('cmdAgentLabel')
         const cmdAgentSelect = document.getElementById('cmdAgentSelect')
@@ -1501,6 +1594,14 @@
         const cmdSurfaceLabel = document.getElementById('cmdSurfaceLabel')
         const cmdSurfaceChat = document.getElementById('cmdSurfaceChat')
         const cmdSurfaceTerminal = document.getElementById('cmdSurfaceTerminal')
+        const cmdModelWrap = document.getElementById('cmdModelWrap')
+        const cmdModelLabel = document.getElementById('cmdModelLabel')
+        const cmdModelSelect = document.getElementById('cmdModelSelect')
+        const cmdModelCustomInput = document.getElementById('cmdModelCustomInput')
+        const cmdModelHint = document.getElementById('cmdModelHint')
+        const cmdEffortWrap = document.getElementById('cmdEffortWrap')
+        const cmdEffortLabel = document.getElementById('cmdEffortLabel')
+        const cmdEffortSelect = document.getElementById('cmdEffortSelect')
         const cmdSubjectLabel = document.getElementById('cmdSubjectLabel')
         const cmdSubjectInput = document.getElementById('cmdSubjectInput')
         const cmdPromptLabel = document.getElementById('cmdPromptLabel')
@@ -1582,10 +1683,19 @@
             cmdTabBot: 'Bot Zone',
             cmdTabProject: 'Project Zone',
             cmdTargetLabel: 'Target',
+            cmdAdvancedLabel: 'Advanced Settings',
             cmdAgentLabel: 'Agent for New Character',
             cmdSurfaceLabel: 'Launch Mode',
             cmdSurfaceChat: 'Chat',
             cmdSurfaceTerminal: 'Terminal',
+            cmdModelLabel: 'Model',
+            cmdModelDefault: 'Follow default',
+            cmdModelCustom: 'Custom model ID…',
+            cmdModelCustomPlaceholder: 'Enter model ID (e.g. provider/model)',
+            cmdModelLoading: 'Loading models…',
+            cmdModelUnavailable: 'Model list unavailable; you can enter a custom model ID.',
+            cmdEffortLabel: 'Reasoning Effort',
+            cmdEffortDefault: 'Follow default',
             cmdSubjectLabel: 'Title (optional)',
             cmdSubjectPlaceholder: 'Short title for new chat / task',
             cmdPromptLabel: 'Command',
@@ -1595,6 +1705,7 @@
             cmdSubmitting: 'Dispatching…',
             cmdSpawnNoteMember: 'Sends this command directly to the selected character.',
             cmdSpawnNoteBot: 'Creates a new chat character inside this Bot zone and runs the command.',
+            cmdSpawnNoteBotTerminal: 'Launches a new terminal character inside this Bot zone and runs the command.',
             cmdSpawnNoteProjectWs: 'Launches a new agent character inside this project zone.',
             cmdSpawnNoteProjectCreate: 'Creates a workspace for this empty project and launches a new agent character.',
             cmdPausedBadge: 'paused',
@@ -1708,10 +1819,19 @@
             cmdTabBot: 'Bot 区块',
             cmdTabProject: '项目区块',
             cmdTargetLabel: '目标',
+            cmdAdvancedLabel: '高级设置',
             cmdAgentLabel: '新建小人使用的 Agent',
             cmdSurfaceLabel: '启动方式',
             cmdSurfaceChat: '聊天',
             cmdSurfaceTerminal: '终端',
+            cmdModelLabel: '模型',
+            cmdModelDefault: '跟随默认',
+            cmdModelCustom: '自定义模型 ID…',
+            cmdModelCustomPlaceholder: '输入模型 ID（如 provider/model）',
+            cmdModelLoading: '正在加载模型列表…',
+            cmdModelUnavailable: '无法获取模型列表，可直接输入自定义模型 ID。',
+            cmdEffortLabel: '推理强度',
+            cmdEffortDefault: '跟随默认',
             cmdSubjectLabel: '任务标题（可选）',
             cmdSubjectPlaceholder: '用作新会话/任务标题',
             cmdPromptLabel: '命令内容',
@@ -1721,6 +1841,7 @@
             cmdSubmitting: '派发中…',
             cmdSpawnNoteMember: '直接把命令发送给选中的小人执行。',
             cmdSpawnNoteBot: '将在该 Bot 区块内自动新建一个小人（新对话）来执行命令。',
+            cmdSpawnNoteBotTerminal: '将在该 Bot 区块内自动启动一个新的终端小人来执行命令。',
             cmdSpawnNoteProjectWs: '将在该项目区块内自动启动一个新的 Agent 小人来执行命令。',
             cmdSpawnNoteProjectCreate: '该项目暂无工作区，将自动创建工作区并启动新小人执行命令。',
             cmdPausedBadge: '已暂停',
@@ -1837,10 +1958,19 @@
             cmdTabBot: 'Bot ゾーン',
             cmdTabProject: 'プロジェクト',
             cmdTargetLabel: '対象',
+            cmdAdvancedLabel: '詳細設定',
             cmdAgentLabel: '新規キャラの Agent',
             cmdSurfaceLabel: '起動モード',
             cmdSurfaceChat: 'チャット',
             cmdSurfaceTerminal: 'ターミナル',
+            cmdModelLabel: 'モデル',
+            cmdModelDefault: 'デフォルトに従う',
+            cmdModelCustom: 'カスタムモデル ID…',
+            cmdModelCustomPlaceholder: 'モデル ID を入力（例: provider/model）',
+            cmdModelLoading: 'モデル一覧を読み込み中…',
+            cmdModelUnavailable: 'モデル一覧を取得できません。カスタム ID を入力できます。',
+            cmdEffortLabel: '推論レベル',
+            cmdEffortDefault: 'デフォルトに従う',
             cmdSubjectLabel: 'タイトル（任意）',
             cmdSubjectPlaceholder: '新規チャット / タスク名',
             cmdPromptLabel: '命令内容',
@@ -1850,6 +1980,7 @@
             cmdSubmitting: '送信中…',
             cmdSpawnNoteMember: '選択したキャラに直接命令を送ります。',
             cmdSpawnNoteBot: 'この Bot ゾーンに新しいキャラ（チャット）を作成して実行します。',
+            cmdSpawnNoteBotTerminal: 'この Bot ゾーンに新しいターミナルキャラを起動して実行します。',
             cmdSpawnNoteProjectWs: 'このプロジェクト内に新しい Agent キャラを起動して実行します。',
             cmdSpawnNoteProjectCreate: 'ワークスペースを自動作成して新しい Agent キャラを起動します。',
             cmdPausedBadge: '一時停止',
@@ -2254,11 +2385,18 @@
           hoverZone: null
         }
         let commandTargetsCache = { bots: [], projects: [], installedAgents: [] }
+        const agentModelsCache = new Map()
+        let cmdModelsReqSeq = 0
         let commandModalState = {
           fromMemberId: null,
           targetType: 'member',
           selectedTargetKey: '',
-          surface: 'chat'
+          surface: 'chat',
+          advancedOpen: false,
+          agentManuallySet: false,
+          modelValue: '',
+          modelCustom: '',
+          effortValue: ''
         }
 
         function memberDisplayLabel(m) {
@@ -2365,32 +2503,211 @@
           cmdSurfaceTerminal.classList.toggle('active', s === 'terminal')
         }
 
+        function currentCmdTargetSpawns() {
+          const tt = commandModalState.targetType
+          if (tt === 'bot-zone' || tt === 'project-zone') return true
+          const val = cmdTargetSelect.value
+          const target = (snapshot.members || []).find((m) => m.id === val)
+          if (!target) return false
+          if (target.kind === 'workspace' && !target.isBot) return true
+          if (target.isBot && !target.orcaSessionId && !target.terminalId) return true
+          return false
+        }
+
+        function getSelectedCmdModelId() {
+          if (commandModalState.modelValue === '__custom__') {
+            return (cmdModelCustomInput.value || '').trim()
+          }
+          return (commandModalState.modelValue || '').trim()
+        }
+
+        function getSelectedCmdAgentLabel() {
+          const opt = cmdAgentSelect.options[cmdAgentSelect.selectedIndex]
+          return (opt?.textContent || cmdAgentSelect.value || '').trim()
+        }
+
+        function updateCmdAdvancedSummary() {
+          if (!cmdAdvancedSummary) return
+          const parts = []
+          const agentLabel = getSelectedCmdAgentLabel()
+          if (agentLabel) parts.push(agentLabel)
+          parts.push(commandModalState.surface === 'terminal' ? t('cmdSurfaceTerminal') : t('cmdSurfaceChat'))
+          const modelId = getSelectedCmdModelId()
+          if (modelId) {
+            const opt =
+              commandModalState.modelValue !== '__custom__'
+                ? [...cmdModelSelect.options].find((o) => o.value === modelId)
+                : null
+            parts.push((opt?.textContent || modelId).trim())
+          } else {
+            parts.push(t('cmdModelDefault'))
+          }
+          cmdAdvancedSummary.textContent = parts.join(' · ')
+        }
+
+        function syncCmdAdvancedOpen() {
+          const open = Boolean(commandModalState.advancedOpen)
+          cmdAdvancedWrap.classList.toggle('open', open)
+          cmdAdvancedToggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+        }
+
+        function syncCmdEffortSelect(agentId) {
+          const modelId = commandModalState.modelValue
+          if (!modelId || modelId === '__custom__') {
+            cmdEffortWrap.style.display = 'none'
+            cmdEffortSelect.innerHTML = ''
+            commandModalState.effortValue = ''
+            return
+          }
+          const entry = agentModelsCache.get(agentId)
+          const model = (entry?.models || []).find((m) => m.id === modelId)
+          const efforts = model?.efforts || []
+          if (!efforts.length) {
+            cmdEffortWrap.style.display = 'none'
+            cmdEffortSelect.innerHTML = ''
+            commandModalState.effortValue = ''
+            return
+          }
+          cmdEffortWrap.style.display = 'flex'
+          cmdEffortSelect.innerHTML = ''
+          const defOpt = document.createElement('option')
+          defOpt.value = ''
+          defOpt.textContent = t('cmdEffortDefault')
+          cmdEffortSelect.appendChild(defOpt)
+          for (const ef of efforts) {
+            const opt = document.createElement('option')
+            opt.value = ef.value
+            opt.textContent = ef.label || ef.value
+            cmdEffortSelect.appendChild(opt)
+          }
+          const keep = efforts.some((e) => e.value === commandModalState.effortValue)
+            ? commandModalState.effortValue
+            : ''
+          cmdEffortSelect.value = keep
+          commandModalState.effortValue = keep
+        }
+
+        function renderCmdModelOptions(agentId) {
+          const entry = agentModelsCache.get(agentId)
+          const models = entry?.models || []
+          cmdModelSelect.innerHTML = ''
+
+          const defOpt = document.createElement('option')
+          defOpt.value = ''
+          defOpt.textContent = t('cmdModelDefault')
+          cmdModelSelect.appendChild(defOpt)
+
+          for (const m of models) {
+            const opt = document.createElement('option')
+            opt.value = m.id
+            opt.textContent = m.label && m.label !== m.id ? `${m.label}` : m.id
+            cmdModelSelect.appendChild(opt)
+          }
+
+          const customOpt = document.createElement('option')
+          customOpt.value = '__custom__'
+          customOpt.textContent = t('cmdModelCustom')
+          cmdModelSelect.appendChild(customOpt)
+
+          const prev = commandModalState.modelValue
+          const validPrev =
+            prev === '' || prev === '__custom__' || models.some((m) => m.id === prev)
+          const nextVal = validPrev ? prev : ''
+          cmdModelSelect.value = nextVal
+          commandModalState.modelValue = nextVal
+
+          const isCustom = nextVal === '__custom__'
+          cmdModelCustomInput.style.display = isCustom ? 'block' : 'none'
+          if (isCustom && cmdModelCustomInput.value !== commandModalState.modelCustom) {
+            cmdModelCustomInput.value = commandModalState.modelCustom
+          }
+
+          if (entry && entry.error && models.length === 0) {
+            cmdModelHint.textContent = `${t('cmdModelUnavailable')} (${entry.error})`
+            cmdModelHint.classList.remove('hidden')
+          } else if (entry && !entry.ok && models.length === 0) {
+            cmdModelHint.textContent = t('cmdModelUnavailable')
+            cmdModelHint.classList.remove('hidden')
+          } else {
+            cmdModelHint.textContent = ''
+            cmdModelHint.classList.add('hidden')
+          }
+
+          syncCmdEffortSelect(agentId)
+          updateCmdAdvancedSummary()
+        }
+
+        async function loadCmdModelsForAgent(agentId) {
+          if (!agentId) {
+            renderCmdModelOptions('')
+            return
+          }
+          if (agentModelsCache.has(agentId)) {
+            renderCmdModelOptions(agentId)
+            return
+          }
+          renderCmdModelOptions(agentId)
+          if (!window.orca?.plugin?.request) return
+          const seq = ++cmdModelsReqSeq
+          cmdModelHint.textContent = t('cmdModelLoading')
+          cmdModelHint.classList.remove('hidden')
+          try {
+            const res = await orca.plugin.request('office.listAgentModels', { agent: agentId })
+            if (res && typeof res === 'object') {
+              agentModelsCache.set(agentId, {
+                ok: Boolean(res.ok),
+                models: Array.isArray(res.models) ? res.models : [],
+                error: typeof res.error === 'string' ? res.error : ''
+              })
+            } else {
+              agentModelsCache.set(agentId, { ok: false, models: [], error: '' })
+            }
+          } catch (err) {
+            agentModelsCache.set(agentId, {
+              ok: false,
+              models: [],
+              error: err instanceof Error ? err.message : ''
+            })
+          }
+          if (seq !== cmdModelsReqSeq || !commandOverlay.classList.contains('open')) return
+          if (cmdAgentSelect.value !== agentId) return
+          renderCmdModelOptions(agentId)
+        }
+
         function updateCmdSpawnNoteAndAgent() {
           const tt = commandModalState.targetType
           const val = cmdTargetSelect.value
+          const spawns = currentCmdTargetSpawns()
+          cmdAdvancedWrap.style.display = spawns ? 'block' : 'none'
+          if (spawns) {
+            cmdAgentWrap.style.display = 'flex'
+            if (cmdSurfaceWrap) cmdSurfaceWrap.style.display = 'flex'
+            if (cmdModelWrap) cmdModelWrap.style.display = 'flex'
+          }
           if (tt === 'member') {
             const target = (snapshot.members || []).find((m) => m.id === val)
             const needAgent = Boolean(target && target.kind === 'workspace' && !target.isBot)
-            cmdAgentWrap.style.display = needAgent ? 'flex' : 'none'
-            if (cmdSurfaceWrap) cmdSurfaceWrap.style.display = needAgent ? 'flex' : 'none'
+            const emptyBot = Boolean(target && target.isBot && !target.orcaSessionId && !target.terminalId)
             cmdSpawnNote.textContent = needAgent
               ? t('cmdSpawnNoteProjectWs')
-              : target?.isBot && !target.orcaSessionId
-                ? t('cmdSpawnNoteBot')
+              : emptyBot
+                ? commandModalState.surface === 'terminal'
+                  ? t('cmdSpawnNoteBotTerminal')
+                  : t('cmdSpawnNoteBot')
                 : t('cmdSpawnNoteMember')
           } else if (tt === 'bot-zone') {
-            cmdAgentWrap.style.display = 'none'
-            if (cmdSurfaceWrap) cmdSurfaceWrap.style.display = 'none'
-            cmdSpawnNote.textContent = t('cmdSpawnNoteBot')
+            cmdSpawnNote.textContent =
+              commandModalState.surface === 'terminal'
+                ? t('cmdSpawnNoteBotTerminal')
+                : t('cmdSpawnNoteBot')
           } else {
-            cmdAgentWrap.style.display = 'flex'
-            if (cmdSurfaceWrap) cmdSurfaceWrap.style.display = 'flex'
             const proj = (commandTargetsCache.projects || []).find((p) => p.name === val)
             cmdSpawnNote.textContent =
               proj && !proj.defaultWorkspaceId
                 ? t('cmdSpawnNoteProjectCreate')
                 : t('cmdSpawnNoteProjectWs')
           }
+          updateCmdAdvancedSummary()
         }
 
         function populateCmdTargetSelect(preferredValue = '') {
@@ -2476,10 +2793,14 @@
           cmdTabBot.textContent = t('cmdTabBot')
           cmdTabProject.textContent = t('cmdTabProject')
           cmdTargetLabel.textContent = t('cmdTargetLabel')
+          if (cmdAdvancedLabel) cmdAdvancedLabel.textContent = t('cmdAdvancedLabel')
           cmdAgentLabel.textContent = t('cmdAgentLabel')
           if (cmdSurfaceLabel) cmdSurfaceLabel.textContent = t('cmdSurfaceLabel')
           if (cmdSurfaceChat) cmdSurfaceChat.textContent = t('cmdSurfaceChat')
           if (cmdSurfaceTerminal) cmdSurfaceTerminal.textContent = t('cmdSurfaceTerminal')
+          if (cmdModelLabel) cmdModelLabel.textContent = t('cmdModelLabel')
+          if (cmdModelCustomInput) cmdModelCustomInput.placeholder = t('cmdModelCustomPlaceholder')
+          if (cmdEffortLabel) cmdEffortLabel.textContent = t('cmdEffortLabel')
           cmdSubjectLabel.textContent = t('cmdSubjectLabel')
           cmdSubjectInput.placeholder = t('cmdSubjectPlaceholder')
           cmdPromptLabel.textContent = t('cmdPromptLabel')
@@ -2500,7 +2821,23 @@
           exitCommandPickMode()
           const from = (snapshot.members || []).find((m) => m.id === fromMemberId)
           if (!from) return
-          commandModalState = { fromMemberId, targetType, selectedTargetKey: targetValue, surface: 'chat' }
+          const sourceSurface = from.orcaSessionId
+            ? 'chat'
+            : from.terminalId
+              ? 'terminal'
+              : 'chat'
+          commandModalState = {
+            fromMemberId,
+            targetType,
+            selectedTargetKey: targetValue,
+            surface: sourceSurface,
+            advancedOpen: false,
+            agentManuallySet: false,
+            modelValue: '',
+            modelCustom: '',
+            effortValue: ''
+          }
+          cmdModelCustomInput.value = ''
           applyCommandI18n()
           commandModalSub.textContent = t('commandModalFrom', memberDisplayLabel(from))
           cmdSubjectInput.value = ''
@@ -2508,7 +2845,9 @@
           showCmdError('')
           syncCmdTabs()
           syncCmdSurfaceTabs()
+          syncCmdAdvancedOpen()
           populateCmdAgentSelect(from.agentKind || null)
+          renderCmdModelOptions(cmdAgentSelect.value || '')
           populateCmdTargetSelect(targetValue)
           commandOverlay.classList.add('open')
           updateShiftHoverHint()
@@ -2524,8 +2863,15 @@
                   installedAgents: res.installedAgents || []
                 }
                 if (commandOverlay.classList.contains('open')) {
-                  populateCmdAgentSelect(from.agentKind || null)
+                  const keepAgent = commandModalState.agentManuallySet
+                    ? cmdAgentSelect.value
+                    : from.agentKind || null
+                  populateCmdAgentSelect(keepAgent)
+                  renderCmdModelOptions(cmdAgentSelect.value || '')
                   populateCmdTargetSelect(cmdTargetSelect.value || targetValue)
+                  if (commandModalState.advancedOpen) {
+                    void loadCmdModelsForAgent(cmdAgentSelect.value || '')
+                  }
                 }
               }
             } catch {
@@ -6184,6 +6530,59 @@
             const s = tab.getAttribute('data-surface') === 'terminal' ? 'terminal' : 'chat'
             commandModalState.surface = s
             syncCmdSurfaceTabs()
+            updateCmdSpawnNoteAndAgent()
+          })
+        }
+
+        if (cmdAdvancedToggle) {
+          cmdAdvancedToggle.addEventListener('click', () => {
+            commandModalState.advancedOpen = !commandModalState.advancedOpen
+            syncCmdAdvancedOpen()
+            if (commandModalState.advancedOpen) {
+              void loadCmdModelsForAgent(cmdAgentSelect.value || '')
+            }
+          })
+        }
+
+        cmdAgentSelect.addEventListener('change', () => {
+          commandModalState.agentManuallySet = true
+          commandModalState.modelValue = ''
+          commandModalState.modelCustom = ''
+          commandModalState.effortValue = ''
+          cmdModelCustomInput.value = ''
+          updateCmdAdvancedSummary()
+          if (commandModalState.advancedOpen) {
+            void loadCmdModelsForAgent(cmdAgentSelect.value || '')
+          } else {
+            renderCmdModelOptions(cmdAgentSelect.value || '')
+          }
+        })
+
+        if (cmdModelSelect) {
+          cmdModelSelect.addEventListener('change', () => {
+            commandModalState.modelValue = cmdModelSelect.value || ''
+            commandModalState.effortValue = ''
+            const isCustom = commandModalState.modelValue === '__custom__'
+            cmdModelCustomInput.style.display = isCustom ? 'block' : 'none'
+            if (isCustom) {
+              cmdModelCustomInput.value = commandModalState.modelCustom
+              setTimeout(() => cmdModelCustomInput.focus(), 20)
+            }
+            syncCmdEffortSelect(cmdAgentSelect.value || '')
+            updateCmdAdvancedSummary()
+          })
+        }
+
+        if (cmdModelCustomInput) {
+          cmdModelCustomInput.addEventListener('input', () => {
+            commandModalState.modelCustom = cmdModelCustomInput.value
+            updateCmdAdvancedSummary()
+          })
+        }
+
+        if (cmdEffortSelect) {
+          cmdEffortSelect.addEventListener('change', () => {
+            commandModalState.effortValue = cmdEffortSelect.value || ''
           })
         }
 
@@ -6218,13 +6617,21 @@
           cmdSubmitBtn.disabled = true
           cmdSubmitBtn.textContent = t('cmdSubmitting')
           try {
+            const spawns = currentCmdTargetSpawns()
+            const chosenModel = spawns ? getSelectedCmdModelId() : ''
+            const chosenEffort =
+              spawns && chosenModel && commandModalState.modelValue !== '__custom__'
+                ? (commandModalState.effortValue || '')
+                : ''
             const payload = {
               fromMemberId: fromId,
               targetType,
               subject,
               prompt,
-              agentKind: cmdAgentSelect.value || null,
-              surface: commandModalState.surface === 'terminal' ? 'terminal' : 'chat'
+              agentKind: spawns ? (cmdAgentSelect.value || null) : null,
+              surface: commandModalState.surface === 'terminal' ? 'terminal' : 'chat',
+              model: chosenModel || null,
+              effort: chosenEffort || null
             }
             if (targetType === 'member') {
               payload.toMemberId = targetVal

@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.19 - 2026-12-22
+
+- **Command advanced settings:** Moved Agent, launch mode (`Chat` / `Terminal`), and new model / reasoning effort selection into a collapsible `Advanced Settings` section for spawning characters (Project zones, Bot zones, idle workspaces, and empty Bots). Defaults follow the source character's Agent and launch mode with default model; expanding loads available models via `orca agent models` and also supports custom model IDs. Fixed follow-up commands to Bot characters running in terminal mode so they send to the terminal instead of spawning a new chat.
+- **命令高级设置：** 将「新建小人使用的 Agent」、「启动方式（聊天 / 终端）」以及新增的「模型 / 推理强度」选择收入默认折叠的「高级设置」区块，适用于项目区块、Bot 区块、空闲工作区与空 Bot 小人。默认与源头小人的 Agent 和启动方式保持一致、模型默认跟随配置；展开后按需加载 `orca agent models` 列表，并支持手动输入自定义模型 ID。修复向终端模式启动的 Bot 小人续发命令时误开新对话的问题。
+- **命令の詳細設定：** 新規キャラ起動時の Agent、起動モード（チャット／ターミナル）、および新設のモデル／推論レベル選択を折りたたみ式の「詳細設定」セクションにまとめました（プロジェクトゾーン、Bot ゾーン、待機ワークスペース、空 Bot に対応）。初期値は送信元の Agent と起動モードに合わせ、モデルはデフォルトに従います。展開時に `orca agent models` から一覧を取得し、カスタムモデル ID の手入力にも対応しました。ターミナルモードで起動した Bot キャラへの追加入力が新規チャットになる不具合も修正しました。
+
 ## 0.2.18 - 2026-12-21
 
 - **Command dispatch:** Added `⇧ Shift` drag-to-command and a detail card `Command` button to dispatch tasks to existing characters, Bot zones, or Project zones, with persisted orange arcs and a Chat / Terminal launch mode toggle (defaulting to Chat). Fixed the Shift hover hint overlap, removed dangling arcs when a targeted character is deleted, and gave the command dialog a solid white background in light mode (card surface in dark mode).

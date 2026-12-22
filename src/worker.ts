@@ -1107,6 +1107,86 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { ok: true, bots, projects, installedAgents }
   })
 
+  const agentModelsCache = new Map<
+    string,
+    {
+      at: number
+      payload: {
+        ok: boolean
+        agent: string
+        models: Array<{
+          id: string
+          label: string
+          isDefault: boolean
+          efforts: Array<{ value: string; label: string }>
+          defaultEffort: string | null
+        }>
+        error?: string
+      }
+    }
+  >()
+  const AGENT_MODELS_CACHE_TTL_MS = 5 * 60 * 1000
+
+  orca.panels.handle('office.listAgentModels', async (input) => {
+    const req = (input ?? {}) as { agent?: string; refresh?: boolean }
+    const agent = (req.agent || '').trim()
+    if (!agent) {
+      return { ok: false, agent: '', models: [], error: 'Missing agent id' }
+    }
+    const cached = agentModelsCache.get(agent)
+    if (!req.refresh && cached && Date.now() - cached.at < AGENT_MODELS_CACHE_TTL_MS) {
+      return cached.payload
+    }
+    try {
+      const out = await runOrca(['agent', 'models', '--agent', agent, '--json'], 15000)
+      const parsed = JSON.parse(out) as {
+        ok?: boolean
+        result?: {
+          agent?: string
+          error?: string
+          models?: Array<{
+            id?: string
+            label?: string
+            isDefault?: boolean
+            defaultEffort?: string | null
+            efforts?: Array<{ value?: string; label?: string }>
+          }>
+        }
+        error?: string | { message?: string }
+      }
+      const rawModels = parsed.result?.models ?? []
+      const models = rawModels
+        .filter((m) => typeof m.id === 'string' && m.id.trim().length > 0)
+        .map((m) => ({
+          id: m.id!.trim(),
+          label: (m.label || m.id!).trim(),
+          isDefault: Boolean(m.isDefault),
+          efforts: (m.efforts ?? [])
+            .filter((e) => typeof e.value === 'string' && e.value.trim().length > 0)
+            .map((e) => ({
+              value: e.value!.trim(),
+              label: (e.label || e.value!).trim()
+            })),
+          defaultEffort: typeof m.defaultEffort === 'string' && m.defaultEffort.trim() ? m.defaultEffort.trim() : null
+        }))
+      const errText =
+        parsed.result?.error ||
+        (typeof parsed.error === 'string' ? parsed.error : parsed.error?.message) ||
+        undefined
+      const payload = {
+        ok: true,
+        agent,
+        models,
+        ...(errText ? { error: errText } : {})
+      }
+      agentModelsCache.set(agent, { at: Date.now(), payload })
+      return payload
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return { ok: false, agent, models: [], error: msg }
+    }
+  })
+
   orca.panels.handle('office.getCommandLinks', async () => {
     const links = await loadCommandLinks(orca)
     return { ok: true, links }
@@ -1136,8 +1216,12 @@ export default function activate(orca: OrcaWorkerApi): void {
       prompt?: string
       agentKind?: string | null
       surface?: 'chat' | 'terminal'
+      model?: string | null
+      effort?: string | null
     }
     const launchSurface: 'chat' | 'terminal' = req.surface === 'terminal' ? 'terminal' : 'chat'
+    const launchModel = (req.model || '').trim() || null
+    const launchEffort = launchModel ? ((req.effort || '').trim() || null) : null
     const prompt = (req.prompt || '').trim()
     const targetType = req.targetType
     if (!prompt || !targetType) {
@@ -1223,22 +1307,26 @@ export default function activate(orca: OrcaWorkerApi): void {
     const launchAgentInWorkspace = async (
       wsId: string,
       chosenAgent: string,
-      surface: 'chat' | 'terminal'
+      surface: 'chat' | 'terminal',
+      model: string | null = null,
+      effort: string | null = null
     ): Promise<{ orcaSessionId: string | null; terminalId: string | null }> => {
       const listRes = await orca.host.call('workspace.list', { includeStatus: true }).catch(() => ({ workspaces: [] }))
       const ws = (listRes.workspaces ?? []).find((w) => w.id === wsId)
       if (ws?.path) {
-        const stdout = await runOrca(
-          [
-            'agent', 'launch',
-            '--agent', chosenAgent,
-            '--worktree', `path:${ws.path}`,
-            '--prompt', formattedPrompt,
-            '--surface', surface,
-            '--json'
-          ],
-          20000
-        )
+        const args = [
+          'agent', 'launch',
+          '--agent', chosenAgent,
+          '--worktree', `path:${ws.path}`,
+          '--prompt', formattedPrompt,
+          '--surface', surface
+        ]
+        if (model) {
+          args.push('--model', model)
+          if (effort) args.push('--effort', effort)
+        }
+        args.push('--json')
+        const stdout = await runOrca(args, 20000)
         return parseLaunchIds(stdout)
       }
       if (orca.host.has('agent.launch')) {
@@ -1254,10 +1342,13 @@ export default function activate(orca: OrcaWorkerApi): void {
 
     // Note: `orca orchestration send` requires a live calling terminal (`no_active_sender_terminal`)
     // and forbids declaring a chat session as --from (`session_caller_chat_not_declarable`).
-    // From a plugin worker, use `orca agent send` for existing chats and `orca agent launch --surface chat`
-    // for spawning a new Bot chat.
+    // From a plugin worker, use `orca agent send` for existing chats and `orca agent launch`
+    // for spawning a new Bot character.
     const launchNewBotChat = async (
-      botName: string
+      botName: string,
+      surface: 'chat' | 'terminal',
+      model: string | null = null,
+      effort: string | null = null
     ): Promise<{ orcaSessionId: string | null; terminalId: string | null; workspaceId: string | null; agent: string }> => {
       const [listRes, botOut] = await Promise.all([
         orca.host.call('workspace.list', { includeStatus: true }).catch(() => ({ workspaces: [] })),
@@ -1285,43 +1376,27 @@ export default function activate(orca: OrcaWorkerApi): void {
           // ignore
         }
       }
-      const chosenAgent = botAgent || agentUsed || 'antigravity'
+      const chosenAgent = agentUsed || botAgent || 'antigravity'
       if (!botWs?.path) {
         throw new Error(`Cannot find workspace path for Bot "${botName}"`)
       }
-      const stdout = await runOrca(
-        [
-          'agent', 'launch',
-          '--agent', chosenAgent,
-          '--worktree', `path:${botWs.path}`,
-          '--prompt', formattedPrompt,
-          '--surface', 'chat',
-          '--json'
-        ],
-        20000
-      )
-      let createdSessionId: string | null = null
-      let createdTerminalId: string | null = null
-      try {
-        const parsed = JSON.parse(stdout) as Record<string, unknown>
-        const r = (parsed.result && typeof parsed.result === 'object' ? parsed.result : parsed) as Record<string, unknown>
-        const outcome = (r.outcome && typeof r.outcome === 'object' ? r.outcome : {}) as Record<string, unknown>
-        const receipt = (r.receipt && typeof r.receipt === 'object' ? r.receipt : {}) as Record<string, unknown>
-        const sessCandidate =
-          outcome.orcaSessionId ?? outcome.sessionId ?? r.orcaSessionId ?? r.sessionId ?? r.chatId ?? receipt.orcaSessionId
-        if (typeof sessCandidate === 'string' && sessCandidate.trim()) {
-          createdSessionId = sessCandidate.trim()
-        }
-        const termCandidate = outcome.terminalId ?? r.terminalId ?? receipt.terminalId
-        if (typeof termCandidate === 'string' && termCandidate.trim()) {
-          createdTerminalId = termCandidate.trim()
-        }
-      } catch {
-        // ignore JSON parse issues if launch already succeeded
+      const args = [
+        'agent', 'launch',
+        '--agent', chosenAgent,
+        '--worktree', `path:${botWs.path}`,
+        '--prompt', formattedPrompt,
+        '--surface', surface
+      ]
+      if (model) {
+        args.push('--model', model)
+        if (effort) args.push('--effort', effort)
       }
+      args.push('--json')
+      const stdout = await runOrca(args, 20000)
+      const ids = parseLaunchIds(stdout)
       return {
-        orcaSessionId: createdSessionId,
-        terminalId: createdTerminalId,
+        orcaSessionId: ids.orcaSessionId,
+        terminalId: ids.terminalId,
         workspaceId: botWs.id,
         agent: chosenAgent
       }
@@ -1346,21 +1421,27 @@ export default function activate(orca: OrcaWorkerApi): void {
             ['agent', 'send', `orca_session_id:${target.orcaSessionId}`, formattedPrompt, '--json'],
             15000
           )
-        } else if (!target.isBot && target.terminalId && orca.host.has('terminal.sendText')) {
+        } else if (target.terminalId && orca.host.has('terminal.sendText')) {
           await orca.host.call('terminal.sendText', {
             terminalId: target.terminalId,
             text: formattedPrompt,
             enter: true
           })
-        } else if (!target.isBot && target.orcaSessionId) {
+        } else if (target.orcaSessionId) {
           await runOrca(['agent', 'send', `orca_session_id:${target.orcaSessionId}`, formattedPrompt, '--json'], 15000)
         } else if (target.kind === 'workspace') {
           if (!agentUsed) throw new Error('No agent selected for launching in idle workspace')
-          const launched = await launchAgentInWorkspace(target.workspaceId, agentUsed, launchSurface)
+          const launched = await launchAgentInWorkspace(
+            target.workspaceId,
+            agentUsed,
+            launchSurface,
+            launchModel,
+            launchEffort
+          )
           toOrcaSessionId = launched.orcaSessionId
           toTerminalId = launched.terminalId
         } else if (target.isBot) {
-          const launched = await launchNewBotChat(target.project)
+          const launched = await launchNewBotChat(target.project, launchSurface, launchModel, launchEffort)
           toOrcaSessionId = launched.orcaSessionId
           toTerminalId = launched.terminalId
           toWorkspaceId = launched.workspaceId
@@ -1373,7 +1454,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (!botName) throw new Error('Target Bot name is required')
         toZoneId = `bot:${botName}`
         toName = subject || botName
-        const launched = await launchNewBotChat(botName)
+        const launched = await launchNewBotChat(botName, launchSurface, launchModel, launchEffort)
         toOrcaSessionId = launched.orcaSessionId
         toTerminalId = launched.terminalId
         toWorkspaceId = launched.workspaceId
@@ -1394,7 +1475,13 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
 
         if (wsId) {
-          const launched = await launchAgentInWorkspace(wsId, agentUsed, launchSurface)
+          const launched = await launchAgentInWorkspace(
+            wsId,
+            agentUsed,
+            launchSurface,
+            launchModel,
+            launchEffort
+          )
           toWorkspaceId = wsId
           toOrcaSessionId = launched.orcaSessionId
           toTerminalId = launched.terminalId
@@ -1405,7 +1492,13 @@ export default function activate(orca: OrcaWorkerApi): void {
             open: false
           })
           toWorkspaceId = created.workspaceId
-          const launched = await launchAgentInWorkspace(created.workspaceId, agentUsed, launchSurface)
+          const launched = await launchAgentInWorkspace(
+            created.workspaceId,
+            agentUsed,
+            launchSurface,
+            launchModel,
+            launchEffort
+          )
           toOrcaSessionId = launched.orcaSessionId
           toTerminalId = launched.terminalId || created.terminalId || null
         } else {
