@@ -20,8 +20,8 @@
   "screenshots": [
     {
       "path": "preview-bot-avatars.jpg",
-      "caption": "Bots use their own Orca mascot avatars, with dashed links showing bot mentions and parent-child workspaces.",
-      "alt": "Pixel Office showing bots with their own Orca mascot avatars"
+      "caption": "Bots display Orca mascot and custom avatars, with dashed links for bot mentions and parent-child workspaces.",
+      "alt": "Pixel Office showing bots with Orca mascot and custom avatars"
     },
     {
       "path": "preview-dark.jpg",
