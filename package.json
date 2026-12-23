@@ -1,6 +1,6 @@
 {
   "name": "pixel-office",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "private": true,
   "description": "Development checks for the Orca Pixel Office plugin",
   "scripts": {

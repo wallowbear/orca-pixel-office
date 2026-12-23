@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.22 - 2026-12-23
+
+- **Command link cleanup & store visuals:** Automatically clean up completed or idle command links and revalidate active links on refresh; updated the primary preview screenshot (`preview-bot-avatars.jpg`) and replaced `cover.png` with a single-view 16:10 pixel office cover.
+- **命令连线自动清理与商店视觉更新：** 自动清理已完成或空闲状态的命令连线，并在刷新时重新校验有效连线；更新主预览截图（`preview-bot-avatars.jpg`），并将插件商店封面（`cover.png`）替换为单张 16:10 完整像素办公室视图。
+- **命令リンクの自動整理とストア画像更新：** 完了または待機状態になった命令リンクを自動的に整理し、更新時に有効なリンクを再検証するようにしました。あわせてメインプレビュー画像（`preview-bot-avatars.jpg`）を更新し、カバー画像（`cover.png`）を単一ビューの 16:10 ピクセルオフィス画像に差し替えました。
+
 ## 0.2.21 - 2026-12-23
 
 - **Preserve zoom on focus and status filter:** Focusing a character or applying a status filter now preserves the current zoom level and only pans the camera to center the target character(s) and their connected links.
