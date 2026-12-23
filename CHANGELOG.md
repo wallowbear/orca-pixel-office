@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.23 - 2026-12-23
+
+- **Persist camera zoom & pan across panel switches:** Saved the user's camera position and zoom level (`x`, `y`, `zoom`, `userMoved`) to `localStorage` so switching to another panel and back preserves the previous zoom level and view until manually reset.
+- **切换面板保持缩放与视角：** 将用户的镜头位置与缩放比例（`x`、`y`、`zoom`、`userMoved`）持久化到 `localStorage`，切到其他面板再切回时保持原有的缩放大小与位置，点击重置视角时清除。
+- **パネル切り替え時のズーム・位置を保持：** ユーザーのカメラ位置とズーム倍率（`x`、`y`、`zoom`、`userMoved`）を `localStorage` に保存するようにし、他のパネルに切り替えて戻った際も元のズーム倍率と表示位置を維持するようにしました（リセットボタン押下時にクリア）。
+
 ## 0.2.22 - 2026-12-23
 
 - **Command link cleanup & store visuals:** Automatically clean up completed or idle command links and revalidate active links on refresh; updated the primary preview screenshot (`preview-bot-avatars.jpg`) and replaced `cover.png` with a single-view 16:10 pixel office cover.

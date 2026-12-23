@@ -3360,12 +3360,71 @@
         })
 
         // Camera state
+        const CAMERA_STATE_KEY = 'orca-pixel-office.cameraState.v1'
         const cam = {
           x: 0,
           y: 0,
           zoom: 1,
           userMoved: false
         }
+        let saveCameraTimer = null
+        function loadCameraState() {
+          try {
+            const raw = localStorage.getItem(CAMERA_STATE_KEY)
+            if (!raw) return
+            const parsed = JSON.parse(raw)
+            if (!parsed || typeof parsed !== 'object' || !parsed.userMoved) return
+            const x = Number(parsed.x)
+            const y = Number(parsed.y)
+            const zoom = Number(parsed.zoom)
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(zoom)) return
+            cam.x = x
+            cam.y = y
+            cam.zoom = Math.max(0.25, Math.min(3.0, zoom))
+            cam.userMoved = true
+          } catch {}
+        }
+        function saveCameraState() {
+          if (saveCameraTimer) {
+            clearTimeout(saveCameraTimer)
+            saveCameraTimer = null
+          }
+          try {
+            if (!cam.userMoved) {
+              localStorage.removeItem(CAMERA_STATE_KEY)
+              return
+            }
+            localStorage.setItem(
+              CAMERA_STATE_KEY,
+              JSON.stringify({ x: cam.x, y: cam.y, zoom: cam.zoom, userMoved: true })
+            )
+          } catch {}
+        }
+        function scheduleSaveCameraState() {
+          if (saveCameraTimer) clearTimeout(saveCameraTimer)
+          saveCameraTimer = setTimeout(() => {
+            saveCameraTimer = null
+            saveCameraState()
+          }, 120)
+        }
+        function clearCameraState() {
+          if (saveCameraTimer) {
+            clearTimeout(saveCameraTimer)
+            saveCameraTimer = null
+          }
+          try {
+            localStorage.removeItem(CAMERA_STATE_KEY)
+          } catch {}
+        }
+        loadCameraState()
+        window.addEventListener('beforeunload', () => {
+          if (saveCameraTimer) saveCameraState()
+        })
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden' && saveCameraTimer) {
+            saveCameraState()
+          }
+        })
         let camAnim = null
         let prevWorkingIds = new Set()
         let prevFocusedWorkspaceId = null
@@ -5433,6 +5492,9 @@
             camAnim = null
             if (shouldResetUserMoved) {
               cam.userMoved = false
+              clearCameraState()
+            } else if (cam.userMoved) {
+              saveCameraState()
             }
           }
         }
@@ -5992,6 +6054,7 @@
           cam.x = vw / 2 - wx * cam.zoom
           cam.y = vh / 2 - wy * cam.zoom
           cam.userMoved = true
+          scheduleSaveCameraState()
         }
 
         minimapCanvas.addEventListener('mousedown', (ev) => {
@@ -6479,6 +6542,7 @@
                 cam.x = dragState.origCamX + dx
                 cam.y = dragState.origCamY + dy
                 cam.userMoved = true
+                scheduleSaveCameraState()
               }
             }
             return
@@ -6680,6 +6744,7 @@
             cam.y = pos.sy - pos.y * nextZoom
             cam.zoom = nextZoom
             cam.userMoved = true
+            scheduleSaveCameraState()
           },
           { passive: false }
         )
@@ -6697,6 +6762,7 @@
           cam.y = cy - wy * nextZoom
           cam.zoom = nextZoom
           cam.userMoved = true
+          saveCameraState()
         }
 
         zoomInBtn.addEventListener('click', () => zoomByCenter(1.2))
@@ -6704,6 +6770,7 @@
         resetCamBtn.addEventListener('click', () => {
           cancelCamAnim()
           cam.userMoved = false
+          clearCameraState()
           lastBoundsKey = ''
         })
 
