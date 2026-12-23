@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.21 - 2026-12-23
+
+- **Preserve zoom on focus and status filter:** Focusing a character or applying a status filter now preserves the current zoom level and only pans the camera to center the target character(s) and their connected links.
+- **聚焦与状态筛选保持当前缩放：** 聚焦角色或切换状态筛选时不再自动缩放，仅平移镜头将目标角色及其连线关联成员居中显示。
+- **フォーカス・状態フィルター時に現在のズームを維持：** キャラクターへのフォーカスやステータスフィルター適用時にズーム倍率を変更せず、対象キャラクターと接続されたメンバーが中央に収まるようパン移動のみ行うようにしました。
+
 ## 0.2.20 - 2026-12-23
 
 - **Custom Bot avatars & layout stability:** Added support for custom uploaded Bot avatars via a cached thumbnail RPC (downscaled locally via `sips` on macOS to stay well under the IPC limit), locked platform and zone origins with compact sizing and stabilized seat positions, and moved the command target picker banner to the bottom of the stage.

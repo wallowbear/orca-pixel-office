@@ -5385,22 +5385,7 @@
 
           if (!Number.isFinite(minX)) return false
 
-          const padX = Math.min(72, Math.max(28, vw * 0.1))
-          const padY = Math.min(72, Math.max(32, vh * 0.12))
-          const availW = Math.max(120, vw - padX * 2)
-          const availH = Math.max(120, vh - padY * 2)
-
-          const worldW = Math.max(1, maxX - minX + 28)
-          const worldH = Math.max(1, maxY - minY + 24)
-          const maxZoom =
-            members.length === 1
-              ? Math.max(1.8, Math.min(2.4, Math.min(vw, vh) / 280))
-              : 2.2
-          const targetZoom = Math.max(
-            0.25,
-            Math.min(maxZoom, Math.min(availW / worldW, availH / worldH))
-          )
-
+          const targetZoom = cam.zoom
           const centerX = (minX + maxX) / 2
           const centerY = (minY + maxY) / 2
           const targetX = vw / 2 - centerX * targetZoom
