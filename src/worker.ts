@@ -140,9 +140,9 @@ function pickPsAgentTitle(ag: PsAgent): string {
   return actTitle
 }
 
-async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
+async function fetchWorktreePsTitles(force = false): Promise<PsTitleIndex> {
   const now = Date.now()
-  if (psCache && now - psCache.at < 3000) return psCache.index
+  if (!force && psCache && now - psCache.at < 3000) return psCache.index
   const index: PsTitleIndex = {
     bySession: new Map(),
     byPane: new Map(),
@@ -461,16 +461,209 @@ export interface CommandLink {
   status: 'dispatched' | 'failed'
   error?: string
   createdAt: number
+  /** Target's sinceAt snapshot at dispatch time, used to detect fast completions. */
+  initialTargetSinceAt?: number | null
+  /** True once the target has been observed in an active state after dispatch. */
+  observedActive?: boolean
 }
 
 const COMMAND_LINKS_STORAGE_KEY = 'pixel-office.commandLinks.v1'
 const MAX_COMMAND_LINKS = 100
+const COMMAND_LINK_STARTUP_GRACE_MS = 20 * 1000
+const COMMAND_LINK_MANUAL_REFRESH_GRACE_MS = 3 * 1000
+const COMMAND_LINK_FAILED_TTL_MS = 60 * 1000
 let cachedCommandLinks: CommandLink[] | null = null
 
-async function loadCommandLinks(orca: OrcaWorkerApi): Promise<CommandLink[]> {
-  if (cachedCommandLinks) return cachedCommandLinks
+export function normalizeSessionId(id?: string | null): string | null {
+  if (!id) return null
+  const normalized = id.trim().replace(/^orca_session_id:/i, '')
+  return normalized || null
+}
+
+function isActiveOfficeState(state: OfficeState): boolean {
+  return state === 'working' || state === 'needs-you' || state === 'error'
+}
+
+function isSettledOfficeState(state: OfficeState): boolean {
+  return state === 'done' || state === 'idle'
+}
+
+export function findCommandSourceMember(link: CommandLink, members: OfficeMember[]): OfficeMember | null {
+  const byId = members.find((m) => m.id === link.fromMemberId)
+  if (byId) return byId
+  const fromSess = normalizeSessionId(link.fromOrcaSessionId)
+  if (fromSess) {
+    const bySess = members.find(
+      (m) => normalizeSessionId(m.orcaSessionId) === fromSess || normalizeSessionId(m.sessionId) === fromSess
+    )
+    if (bySess) return bySess
+  }
+  if (link.fromTerminalId) {
+    const byTerm = members.find((m) => m.terminalId === link.fromTerminalId)
+    if (byTerm) return byTerm
+  }
+  return null
+}
+
+export function findCommandTargetMember(link: CommandLink, members: OfficeMember[]): OfficeMember | null {
+  const toSess = normalizeSessionId(link.toOrcaSessionId)
+  if (toSess) {
+    const bySess = members.find(
+      (m) => normalizeSessionId(m.orcaSessionId) === toSess || normalizeSessionId(m.sessionId) === toSess
+    )
+    if (bySess) return bySess
+  }
+  if (link.toTerminalId) {
+    const byTerm = members.find((m) => m.terminalId === link.toTerminalId)
+    if (byTerm) return byTerm
+  }
+  if (link.toMemberId) {
+    const byId = members.find((m) => m.id === link.toMemberId)
+    if (byId) {
+      // Avoid binding a pinned session/terminal link to a different session reusing the workspace seat id.
+      const memberSess = normalizeSessionId(byId.orcaSessionId)
+      if (toSess && memberSess && memberSess !== toSess) return null
+      if (link.toTerminalId && byId.terminalId && byId.terminalId !== link.toTerminalId) return null
+      return byId
+    }
+  }
+  return null
+}
+
+function findZoneMembers(link: CommandLink, members: OfficeMember[]): OfficeMember[] {
+  const targetIsBot = link.targetType === 'bot-zone'
+  const zoneKey = (link.toZoneTitle || '').trim().toLowerCase()
+  return members.filter((m) => {
+    if (link.toWorkspaceId && m.workspaceId === link.toWorkspaceId) return true
+    if (!zoneKey) return false
+    const memberZone = (m.project || m.workspaceName || '').trim().toLowerCase()
+    return m.isBot === targetIsBot && memberZone === zoneKey
+  })
+}
+
+export function reconcileCommandLinks(
+  links: CommandLink[],
+  members: OfficeMember[],
+  now: number,
+  opts?: { forceRevalidate?: boolean }
+): { links: CommandLink[]; changed: boolean } {
+  if (links.length === 0) return { links, changed: false }
+  const forceRevalidate = Boolean(opts?.forceRevalidate)
+  const graceMs = forceRevalidate ? COMMAND_LINK_MANUAL_REFRESH_GRACE_MS : COMMAND_LINK_STARTUP_GRACE_MS
+  const next: CommandLink[] = []
+  let changed = false
+
+  for (const link of links) {
+    const age = Math.max(0, now - (link.createdAt || 0))
+    const source = findCommandSourceMember(link, members)
+
+    if (link.status === 'failed') {
+      if (forceRevalidate || age >= COMMAND_LINK_FAILED_TTL_MS || (members.length > 0 && !source)) {
+        changed = true
+        continue
+      }
+      next.push(link)
+      continue
+    }
+
+    if (!source) {
+      const shouldDropMissingSource =
+        (members.length > 0 && (Boolean(link.observedActive) || age >= graceMs)) ||
+        (members.length === 0 && age >= COMMAND_LINK_STARTUP_GRACE_MS)
+      if (shouldDropMissingSource) {
+        changed = true
+        continue
+      }
+      next.push(link)
+      continue
+    }
+
+    let updated: CommandLink = link
+    const patch = (fields: Partial<CommandLink>) => {
+      if (updated === link) updated = { ...link }
+      Object.assign(updated, fields)
+      changed = true
+    }
+
+    if (source.id !== updated.fromMemberId) {
+      patch({ fromMemberId: source.id })
+    }
+
+    const target = findCommandTargetMember(updated, members)
+    if (target) {
+      const targetSess = normalizeSessionId(target.orcaSessionId)
+      if (target.id !== updated.toMemberId) {
+        patch({ toMemberId: target.id })
+      }
+      if (!updated.toOrcaSessionId && targetSess) {
+        patch({ toOrcaSessionId: targetSess })
+      }
+      if (!updated.toTerminalId && target.terminalId) {
+        patch({ toTerminalId: target.terminalId })
+      }
+
+      if (isActiveOfficeState(target.state)) {
+        if (!updated.observedActive) {
+          patch({ observedActive: true })
+        }
+        next.push(updated)
+        continue
+      }
+
+      if (isSettledOfficeState(target.state)) {
+        const completedAfterDispatch =
+          target.state === 'done' &&
+          target.sinceAt != null &&
+          target.sinceAt > (updated.createdAt || 0) &&
+          (updated.initialTargetSinceAt == null || target.sinceAt > updated.initialTargetSinceAt)
+        if (updated.observedActive || completedAfterDispatch || age >= graceMs) {
+          changed = true
+          continue
+        }
+      }
+
+      next.push(updated)
+      continue
+    }
+
+    const hasConcreteTarget = Boolean(
+      updated.targetType === 'member' ||
+        updated.toMemberId ||
+        updated.toOrcaSessionId ||
+        updated.toTerminalId
+    )
+    if (hasConcreteTarget) {
+      if (updated.observedActive || age >= graceMs) {
+        changed = true
+        continue
+      }
+      next.push(updated)
+      continue
+    }
+
+    const zoneMembers = findZoneMembers(updated, members)
+    const activeZoneMember = zoneMembers.find((m) => isActiveOfficeState(m.state))
+    if (activeZoneMember) {
+      if (!updated.observedActive) {
+        patch({ observedActive: true })
+      }
+      next.push(updated)
+      continue
+    }
+    if (updated.observedActive || age >= graceMs) {
+      changed = true
+      continue
+    }
+    next.push(updated)
+  }
+
+  return { links: next, changed }
+}
+
+async function loadCommandLinks(orca: OrcaWorkerApi, forceReload = false): Promise<CommandLink[]> {
+  if (!forceReload && cachedCommandLinks) return cachedCommandLinks
   if (!orca.host.has('storage.get')) {
-    cachedCommandLinks = []
+    cachedCommandLinks = cachedCommandLinks ?? []
     return cachedCommandLinks
   }
   try {
@@ -478,7 +671,7 @@ async function loadCommandLinks(orca: OrcaWorkerApi): Promise<CommandLink[]> {
     const raw = res?.value
     cachedCommandLinks = Array.isArray(raw) ? (raw as unknown as CommandLink[]) : []
   } catch {
-    cachedCommandLinks = []
+    cachedCommandLinks = cachedCommandLinks ?? []
   }
   return cachedCommandLinks
 }
@@ -679,7 +872,8 @@ async function focusChatTab(orca: OrcaWorkerApi, workspaceId: string, title: str
   return false
 }
 
-async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
+async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): Promise<OfficeSnapshot> {
+  const force = Boolean(opts?.force)
   let focusedWorkspaceId: string | null = null
   try {
     const ctx = await orca.host.call('workspace.readContext', {})
@@ -690,7 +884,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
 
   const [listResult, psTitles] = await Promise.all([
     orca.host.call('workspace.list', { includeStatus: true }),
-    fetchWorktreePsTitles()
+    fetchWorktreePsTitles(force)
   ])
   const workspaces = listResult.workspaces ?? []
   const members: OfficeMember[] = []
@@ -993,7 +1187,16 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
     idle: members.filter((m) => m.state === 'idle').length
   }
 
-  const commandLinks = await loadCommandLinks(orca)
+  const rawCommandLinks = await loadCommandLinks(orca, force)
+  const { links: commandLinks, changed: commandLinksChanged } = reconcileCommandLinks(
+    rawCommandLinks,
+    members,
+    now,
+    { forceRevalidate: force }
+  )
+  if (commandLinksChanged) {
+    await saveCommandLinks(orca, commandLinks)
+  }
 
   return {
     members,
@@ -1028,8 +1231,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     }, 250)
   }
 
-  orca.panels.handle('office.getSnapshot', async () => {
-    return (await buildSnapshot(orca)) as unknown as Record<string, never>
+  orca.panels.handle('office.getSnapshot', async (input) => {
+    const req = (input ?? {}) as { force?: boolean }
+    return (await buildSnapshot(orca, { force: Boolean(req.force) })) as unknown as Record<string, never>
   })
 
   orca.panels.handle('office.getBotAvatar', async (input) => {
@@ -1468,6 +1672,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     let toZoneTitle = (req.toZoneTitle || '').trim()
     let toOrcaSessionId: string | null = null
     let toTerminalId: string | null = null
+    let initialTargetSinceAt: number | null = null
     let agentUsed: string | null = (req.agentKind || '').trim() || from.agentKind || null
     let status: 'dispatched' | 'failed' = 'dispatched'
     let errorMsg: string | undefined
@@ -1623,6 +1828,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         toZoneId = target.isBot ? `bot:${toZoneTitle}` : `proj:${toZoneTitle}`
         toOrcaSessionId = target.orcaSessionId
         toTerminalId = target.terminalId
+        initialTargetSinceAt = target.sinceAt ?? null
 
         if (target.isBot && target.orcaSessionId) {
           await runOrca(
@@ -1724,7 +1930,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       fromMemberId: from.id,
       fromName: senderLabel,
       fromWorkspaceId: from.workspaceId,
-      fromOrcaSessionId: from.orcaSessionId,
+      fromOrcaSessionId: normalizeSessionId(from.orcaSessionId),
       fromTerminalId: from.terminalId,
       targetType,
       toMemberId,
@@ -1732,14 +1938,16 @@ export default function activate(orca: OrcaWorkerApi): void {
       toWorkspaceId,
       toZoneId,
       toZoneTitle,
-      toOrcaSessionId,
+      toOrcaSessionId: normalizeSessionId(toOrcaSessionId),
       toTerminalId,
       subject,
       prompt,
       agentKind: agentUsed,
       status,
       ...(errorMsg ? { error: errorMsg } : {}),
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      initialTargetSinceAt,
+      observedActive: false
     }
 
     const links = await loadCommandLinks(orca)
@@ -1754,7 +1962,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.events.on('agent.status.changed', (ev) => {
-    if (ev.terminalId && ev.mainAgent?.outcome) {
+    if (ev.terminalId && (ev.state === 'working' || ev.mainAgent?.state === 'working')) {
+      recentOutcomes.delete(ev.terminalId)
+    } else if (ev.terminalId && ev.mainAgent?.outcome) {
       recentOutcomes.set(ev.terminalId, {
         outcome: ev.mainAgent.outcome,
         at: Date.now()

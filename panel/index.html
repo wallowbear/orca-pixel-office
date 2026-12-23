@@ -4384,12 +4384,14 @@
             commandBtn.title = t('commandBtnTitle')
           }
           if (detailCommands) {
+            const normSess = (v) => (v ? String(v).trim().replace(/^orca_session_id:/i, '') : '')
+            const memSess = normSess(member.orcaSessionId || member.sessionId)
             const links = (snapshot.commandLinks || []).filter(
               (l) =>
                 l.fromMemberId === member.id ||
                 l.toMemberId === member.id ||
-                (member.orcaSessionId && l.toOrcaSessionId === member.orcaSessionId) ||
-                (member.terminalId && l.toTerminalId === member.terminalId)
+                (memSess && (normSess(l.fromOrcaSessionId) === memSess || normSess(l.toOrcaSessionId) === memSess)) ||
+                (member.terminalId && (l.fromTerminalId === member.terminalId || l.toTerminalId === member.terminalId))
             )
             if (links.length === 0) {
               detailCommands.classList.add('hidden')
@@ -5704,11 +5706,34 @@
           }
 
           // 7d. Explicit command arcs (persisted delegation relationships)
+          function normCmdSessionId(id) {
+            return id ? String(id).trim().replace(/^orca_session_id:/i, '') : ''
+          }
           function resolveZoneAnchor(zoneId) {
             const z = lastPlacedZones.find((r) => r.id === zoneId)
             if (!z) return null
             const c = iso(z.gx + z.gw / 2, z.gy + z.gh / 2, 18)
             return { x: c.x, y: c.y, gx: z.gx + z.gw / 2, gy: z.gy + z.gh / 2 }
+          }
+          function resolveCommandSourceAnchor(link) {
+            if (link.fromMemberId) {
+              const direct = characterHeadPos.get(link.fromMemberId)
+              if (direct) return direct
+            }
+            const fromSess = normCmdSessionId(link.fromOrcaSessionId)
+            if (fromSess) {
+              for (const [, pos] of characterHeadPos) {
+                if (normCmdSessionId(pos.member.orcaSessionId) === fromSess || normCmdSessionId(pos.member.sessionId) === fromSess) {
+                  return pos
+                }
+              }
+            }
+            if (link.fromTerminalId) {
+              for (const [, pos] of characterHeadPos) {
+                if (pos.member.terminalId === link.fromTerminalId) return pos
+              }
+            }
+            return null
           }
           function resolveCommandTargetAnchor(link) {
             const hasConcreteTarget = Boolean(
@@ -5717,18 +5742,24 @@
               link.toOrcaSessionId ||
               link.toTerminalId
             )
-            if (link.toMemberId) {
-              const direct = characterHeadPos.get(link.toMemberId)
-              if (direct) return direct
-            }
-            if (link.toOrcaSessionId) {
+            const toSess = normCmdSessionId(link.toOrcaSessionId)
+            if (toSess) {
               for (const [, pos] of characterHeadPos) {
-                if (pos.member.orcaSessionId === link.toOrcaSessionId) return pos
+                if (normCmdSessionId(pos.member.orcaSessionId) === toSess || normCmdSessionId(pos.member.sessionId) === toSess) {
+                  return pos
+                }
               }
             }
             if (link.toTerminalId) {
               for (const [, pos] of characterHeadPos) {
                 if (pos.member.terminalId === link.toTerminalId) return pos
+              }
+            }
+            if (link.toMemberId) {
+              const direct = characterHeadPos.get(link.toMemberId)
+              if (direct) {
+                const posSess = normCmdSessionId(direct.member.orcaSessionId)
+                if (!(toSess && posSess && posSess !== toSess)) return direct
               }
             }
             if (hasConcreteTarget) return null
@@ -5739,7 +5770,7 @@
             return null
           }
           for (const link of snapshot.commandLinks || []) {
-            const from = characterHeadPos.get(link.fromMemberId)
+            const from = resolveCommandSourceAnchor(link)
             const to = resolveCommandTargetAnchor(link)
             if (!from || !to) continue
             const color = link.status === 'failed' ? '#d04648' : '#d98a2b'
@@ -6035,10 +6066,14 @@
           renderRecentFeed()
         }
 
-        async function fetchSnapshot() {
+        async function fetchSnapshot(opts) {
           try {
             if (window.orca && orca.plugin && typeof orca.plugin.request === 'function') {
-              const data = await orca.plugin.request('office.getSnapshot')
+              const force = Boolean(opts && opts.force)
+              const data = await orca.plugin.request(
+                'office.getSnapshot',
+                force ? { force: true } : undefined
+              )
               if (data && Array.isArray(data.members)) {
                 showError('')
                 applySnapshot(data)
@@ -6898,10 +6933,8 @@
             closeCommandModal()
             if (window.orca?.plugin?.request) {
               void orca.plugin.request('office.getSnapshot').then((data) => {
-                if (data) {
-                  snapshot = data
-                  renderDetailCard()
-                  renderRecentFeed()
+                if (data && Array.isArray(data.members)) {
+                  applySnapshot(data)
                 }
               }).catch(() => {})
             }
@@ -7178,7 +7211,7 @@
         }
 
         refreshBtn.addEventListener('click', () => {
-          void fetchSnapshot()
+          void fetchSnapshot({ force: true })
         })
 
         // Subscribe to worker push updates
