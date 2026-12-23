@@ -84,7 +84,7 @@ worker は機能を支えるため、次のローカル Orca データとコマ�
 
 - Orca のタブですでに開いているボットチャットを判定するため、`listOpenSessionIds()` は Node.js SQLite の `{ readOnly: true }` オプションで `~/Library/Application Support/orca/agent-session-domain.db` を読み取り専用で開きます。`agent_session_tabs.session_id` と関連する `agent_session_records.record_json` の provider handle メタデータだけを読み取り、会話内容は読み取らず、データベースも変更しません。ボットチャットがタブで開いているか調べる公開 Host API がないため、このローカル読み取りを使っています。パスは現在 macOS 専用で、ほかの OS ではこの判定は空のセットにフォールバックします。公開 Host API が利用可能になれば、そちらへの移行を予定しています。
 - Agent のタスク名と親子関係を補うため、ローカルで `orca worktree ps --since 7d --json` を実行します。
-- ボットのワークスペースでは、ボットのマスコット画像と色を表示するため、ローカルの `~/.orca/bots/<bot>/bot.json` を読み取ります。
+- ボットのワークスペースでは、ボットのアバターと色を表示するため、ローカルの `~/.orca/bots/<bot>/bot.json` を読み取ります。カスタムアップロード画像の場合は同じディレクトリの `avatar.{png,webp,jpg,jpeg,gif}` も読み取り、macOS では `sips` で小さなサムネイルに縮小してパネルへ渡します。
 - ユーザーがボットチャットの続行を選択した場合に限り、ローカルで `orca bot chats open ... --focus --json` を実行して Orca でチャットを開きます。
 
 パネルはレイアウトとキャラクター位置をブラウザーの `localStorage` に保存します。これらのデータベース、ファイル、CLI 操作はローカルで実行されます。リポジトリにネットワークへのアップロード処理はありません。ワークスペース、Agent、セッション情報はローカルでの表示と操作に使います。

@@ -84,7 +84,7 @@ worker 还会使用以下本地 Orca 数据和命令：
 
 - 为标记已在 Orca 标签页中打开的 Bot 聊天，`listOpenSessionIds()` 会通过 Node.js SQLite 的 `{ readOnly: true }` 选项只读打开 `~/Library/Application Support/orca/agent-session-domain.db`。它仅读取 `agent_session_tabs.session_id` 和关联的 `agent_session_records.record_json` 提供方句柄元数据，不读取对话内容，也不修改数据库。由于目前没有公开 Host API 可查询 Bot 聊天是否已在标签页打开，因此使用这项本机读取。该路径目前仅适用于 macOS；其他系统会将这项检查视为空集合。若未来提供公开 Host API，我们计划改用该 API。
 - 在本机运行 `orca worktree ps --since 7d --json`，补充 Agent 任务标题与父子关系。
-- 对 Bot 工作区，读取本机 `~/.orca/bots/<bot>/bot.json`，显示 Bot 吉祥物头像和颜色。
+- 对 Bot 工作区，读取本机 `~/.orca/bots/<bot>/bot.json`；若使用自定义上传头像，则读取同目录下的 `avatar.{png,webp,jpg,jpeg,gif}`（在 macOS 上通过 `sips` 压缩为小尺寸缩略图后传给面板），以显示 Bot 头像与颜色。
 - 仅当用户选择继续 Bot 聊天时，才会在本机运行 `orca bot chats open ... --focus --json`，在 Orca 中打开该聊天。
 
 插件界面将布局和角色位置保存在浏览器 `localStorage` 中。上述数据库、文件和 CLI 操作均在本机执行。仓库未配置网络上传逻辑；工作区、Agent 和会话数据用于本机面板展示与交互。

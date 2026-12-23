@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
+import { readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import type { OrcaWorkerApi } from 'orca/worker'
 
@@ -208,12 +209,154 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
 
 export type OfficeState = 'working' | 'needs-you' | 'done' | 'error' | 'idle'
 
+const CUSTOM_AVATAR_FILES: ReadonlyArray<{ name: string; mime: string }> = [
+  { name: 'avatar.png', mime: 'image/png' },
+  { name: 'avatar.webp', mime: 'image/webp' },
+  { name: 'avatar.jpg', mime: 'image/jpeg' },
+  { name: 'avatar.jpeg', mime: 'image/jpeg' },
+  { name: 'avatar.gif', mime: 'image/gif' }
+]
+const MAX_AVATAR_SOURCE_BYTES = 5 * 1024 * 1024
+const MAX_AVATAR_RAW_FALLBACK_BYTES = 1024 * 1024
+const AVATAR_THUMB_PX = 128
+const MAX_CUSTOM_AVATAR_CACHE = 64
+
+interface CustomAvatarMeta {
+  filePath: string
+  mime: string
+  mtimeMs: number
+  size: number
+}
+
+interface CustomAvatarResult {
+  ok: true
+  key: string
+  dataUrl: string
+  mime: string
+}
+
+const customAvatarFiles = new Map<string, CustomAvatarMeta>()
+const customAvatarDataCache = new Map<string, CustomAvatarResult>()
+const customAvatarInflight = new Map<
+  string,
+  Promise<CustomAvatarResult | { ok: false; key: string; reason: string }>
+>()
+
+function findCustomAvatarFile(dir: string): CustomAvatarMeta | null {
+  for (const candidate of CUSTOM_AVATAR_FILES) {
+    const filePath = join(dir, candidate.name)
+    try {
+      const st = statSync(filePath)
+      if (st.isFile() && st.size > 0 && st.size <= MAX_AVATAR_SOURCE_BYTES) {
+        return { filePath, mime: candidate.mime, mtimeMs: st.mtimeMs, size: st.size }
+      }
+    } catch {
+      // try next extension
+    }
+  }
+  return null
+}
+
+function rememberCustomAvatar(key: string, meta: CustomAvatarMeta): void {
+  customAvatarFiles.delete(key)
+  customAvatarFiles.set(key, meta)
+  while (customAvatarFiles.size > MAX_CUSTOM_AVATAR_CACHE) {
+    const oldest = customAvatarFiles.keys().next().value
+    if (oldest === undefined) break
+    customAvatarFiles.delete(oldest)
+    customAvatarDataCache.delete(oldest)
+  }
+}
+
+async function loadCustomAvatar(
+  key: string
+): Promise<CustomAvatarResult | { ok: false; key: string; reason: string }> {
+  const cached = customAvatarDataCache.get(key)
+  if (cached) {
+    customAvatarDataCache.delete(key)
+    customAvatarDataCache.set(key, cached)
+    return cached
+  }
+  const inflight = customAvatarInflight.get(key)
+  if (inflight) return inflight
+
+  const meta = customAvatarFiles.get(key)
+  if (!meta) return { ok: false, key, reason: 'not_found' }
+
+  const task = (async (): Promise<CustomAvatarResult | { ok: false; key: string; reason: string }> => {
+    try {
+      const st = statSync(meta.filePath)
+      if (!st.isFile() || st.size <= 0 || st.size > MAX_AVATAR_SOURCE_BYTES) {
+        return { ok: false, key, reason: 'invalid_file' }
+      }
+      let buf: Buffer | null = null
+      let mime = meta.mime
+
+      if (process.platform === 'darwin') {
+        const tmpOut = join(
+          tmpdir(),
+          `orca-pixel-office-av-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`
+        )
+        try {
+          await execFileAsync(
+            '/usr/bin/sips',
+            ['-s', 'format', 'png', '-Z', String(AVATAR_THUMB_PX), meta.filePath, '--out', tmpOut],
+            { timeout: 5000 }
+          )
+          const thumb = await readFile(tmpOut)
+          if (thumb.length > 0 && thumb.length <= MAX_AVATAR_RAW_FALLBACK_BYTES) {
+            buf = thumb
+            mime = 'image/png'
+          }
+        } catch {
+          // fall through to raw file fallback
+        } finally {
+          await unlink(tmpOut).catch(() => {})
+        }
+      }
+
+      if (!buf) {
+        if (st.size > MAX_AVATAR_RAW_FALLBACK_BYTES) {
+          return { ok: false, key, reason: 'too_large' }
+        }
+        const raw = await readFile(meta.filePath)
+        if (raw.length <= 0 || raw.length > MAX_AVATAR_RAW_FALLBACK_BYTES) {
+          return { ok: false, key, reason: 'too_large' }
+        }
+        buf = raw
+      }
+
+      const result: CustomAvatarResult = {
+        ok: true,
+        key,
+        dataUrl: `data:${mime};base64,${buf.toString('base64')}`,
+        mime
+      }
+      customAvatarDataCache.set(key, result)
+      while (customAvatarDataCache.size > MAX_CUSTOM_AVATAR_CACHE) {
+        const oldest = customAvatarDataCache.keys().next().value
+        if (oldest === undefined) break
+        customAvatarDataCache.delete(oldest)
+      }
+      return result
+    } catch {
+      return { ok: false, key, reason: 'read_failed' }
+    } finally {
+      customAvatarInflight.delete(key)
+    }
+  })()
+
+  customAvatarInflight.set(key, task)
+  return task
+}
+
 function readBotAvatar(wsPath: unknown): {
   avatar: string | null
   avatarColor: string | null
+  avatarKey: string | null
   botId: string | null
 } {
-  const none = { avatar: null, avatarColor: null, botId: null }
+  const none = { avatar: null, avatarColor: null, avatarKey: null, botId: null }
   if (typeof wsPath !== 'string' || !wsPath.includes('/.orca/bots/')) return none
   let dir = wsPath
   for (let i = 0; i < 4; i++) {
@@ -222,11 +365,37 @@ function readBotAvatar(wsPath: unknown): {
         id?: string
         avatar?: string
         avatarColor?: string | null
+        avatarRevision?: number | string | null
       }
-      const m = /^mascot:([A-Z][0-9])$/.exec(j.avatar || '')
+      const rawAvatar = typeof j.avatar === 'string' ? j.avatar : ''
+      const mascotMatch = /^mascot:([A-Z][0-9])$/.exec(rawAvatar)
+      if (mascotMatch) {
+        return {
+          avatar: mascotMatch[1],
+          avatarColor: j.avatarColor || null,
+          avatarKey: null,
+          botId: j.id || null
+        }
+      }
+      const uploadMatch = /^upload:([A-Za-z0-9._-]+)$/.exec(rawAvatar)
+      if (uploadMatch) {
+        const meta = findCustomAvatarFile(dir)
+        if (meta) {
+          const rev = j.avatarRevision != null ? String(j.avatarRevision) : '0'
+          const avatarKey = `${rawAvatar}:r${rev}:${Math.floor(meta.mtimeMs)}-${meta.size}`
+          rememberCustomAvatar(avatarKey, meta)
+          return {
+            avatar: rawAvatar,
+            avatarColor: j.avatarColor || null,
+            avatarKey,
+            botId: j.id || null
+          }
+        }
+      }
       return {
-        avatar: m ? m[1] : null,
+        avatar: null,
         avatarColor: j.avatarColor || null,
+        avatarKey: null,
         botId: j.id || null
       }
     } catch {
@@ -247,6 +416,7 @@ export interface OfficeMember {
   isBot: boolean
   avatar: string | null
   avatarColor: string | null
+  avatarKey: string | null
   isSubagent: boolean
   isWorker: boolean
   parentId: string | null
@@ -575,7 +745,9 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
     const isBot =
       rawProject.toLowerCase() === 'bots' ||
       (typeof ws.path === 'string' && ws.path.includes('/.orca/bots/'))
-    const botAv = isBot ? readBotAvatar(ws.path) : { avatar: null, avatarColor: null, botId: null }
+    const botAv = isBot
+      ? readBotAvatar(ws.path)
+      : { avatar: null, avatarColor: null, avatarKey: null, botId: null }
     const botName = (ws.name || '').trim() || 'Bot'
     const project = isBot ? botName : rawProject || ws.name
     const visibleAgents: {
@@ -658,6 +830,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
           isBot,
           avatar: botAv.avatar,
           avatarColor: botAv.avatarColor,
+          avatarKey: botAv.avatarKey,
           isSubagent,
           isWorker: isSubagent,
           parentId: null,
@@ -706,6 +879,7 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         isBot,
         avatar: botAv.avatar,
         avatarColor: botAv.avatarColor,
+        avatarKey: botAv.avatarKey,
         isSubagent: false,
         isWorker: false,
         parentId: null,
@@ -856,6 +1030,13 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('office.getSnapshot', async () => {
     return (await buildSnapshot(orca)) as unknown as Record<string, never>
+  })
+
+  orca.panels.handle('office.getBotAvatar', async (input) => {
+    const req = (input ?? {}) as { key?: string }
+    const key = typeof req.key === 'string' ? req.key.trim() : ''
+    if (!key) return { ok: false, key: '', reason: 'invalid_key' }
+    return (await loadCustomAvatar(key)) as unknown as Record<string, never>
   })
 
   orca.panels.handle('office.focus', async (input) => {

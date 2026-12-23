@@ -3425,9 +3425,36 @@
           return false
         }
 
+        const MASCOT_RE = /^[A-Z][0-9]$/
         const mascotImgs = {}
+        const customAvatarImgs = {}
+
+        function isMascotAvatar(id) {
+          return typeof id === 'string' && MASCOT_RE.test(id)
+        }
+
+        function isCustomAvatar(member) {
+          return Boolean(
+            member &&
+              member.isBot &&
+              typeof member.avatar === 'string' &&
+              member.avatar.startsWith('upload:') &&
+              member.avatarKey
+          )
+        }
+
+        function pruneCustomAvatars(members) {
+          const active = new Set()
+          for (const m of members || []) {
+            if (isCustomAvatar(m)) active.add(m.avatarKey)
+          }
+          for (const key of Object.keys(customAvatarImgs)) {
+            if (!active.has(key)) delete customAvatarImgs[key]
+          }
+        }
+
         function getMascot(id) {
-          if (!id) return null
+          if (!isMascotAvatar(id)) return null
           let im = mascotImgs[id]
           if (!im) {
             im = new Image()
@@ -3435,6 +3462,71 @@
             mascotImgs[id] = im
           }
           return im.complete && im.naturalWidth > 0 ? im : null
+        }
+
+        function getCustomAvatarEntry(member) {
+          if (!isCustomAvatar(member)) return null
+          const key = member.avatarKey
+          const existing = customAvatarImgs[key]
+          if (existing && (existing.state !== 'failed' || !existing.retryAt || Date.now() < existing.retryAt)) {
+            return existing
+          }
+          if (!window.orca || !orca.plugin || typeof orca.plugin.request !== 'function') {
+            return null
+          }
+          const entry = { state: 'loading', src: null, img: null, retryAt: 0 }
+          customAvatarImgs[key] = entry
+          orca.plugin
+            .request('office.getBotAvatar', { key })
+            .then((res) => {
+              if (!res || !res.ok || typeof res.dataUrl !== 'string' || !res.dataUrl.startsWith('data:image/')) {
+                entry.state = 'failed'
+                entry.retryAt = Date.now() + 30000
+                return
+              }
+              const im = new Image()
+              im.onload = () => {
+                if (im.naturalWidth > 0) {
+                  entry.src = res.dataUrl
+                  entry.img = im
+                  entry.state = 'ready'
+                  if (typeof renderRecentFeed === 'function') renderRecentFeed()
+                } else {
+                  entry.state = 'failed'
+                  entry.retryAt = Date.now() + 30000
+                }
+              }
+              im.onerror = () => {
+                entry.state = 'failed'
+                entry.retryAt = Date.now() + 30000
+              }
+              im.src = res.dataUrl
+            })
+            .catch(() => {
+              entry.state = 'failed'
+              entry.retryAt = Date.now() + 30000
+            })
+          return entry
+        }
+
+        function getBotAvatarImage(member) {
+          if (!member || !member.isBot) return null
+          if (isMascotAvatar(member.avatar)) return getMascot(member.avatar)
+          if (isCustomAvatar(member)) {
+            const entry = getCustomAvatarEntry(member)
+            return entry && entry.state === 'ready' ? entry.img : null
+          }
+          return null
+        }
+
+        function getBotAvatarUrl(member) {
+          if (!member || !member.isBot) return null
+          if (isMascotAvatar(member.avatar)) return 'mascots/' + member.avatar + '.webp'
+          if (isCustomAvatar(member)) {
+            const entry = getCustomAvatarEntry(member)
+            return entry && entry.state === 'ready' ? entry.src : null
+          }
+          return null
         }
 
         function getAvatarStyle(member) {
@@ -3649,12 +3741,18 @@
             btn.className = 'recent-item' + (member.id === selectedId ? ' active' : '')
             btn.title = t('recentGatherTitle')
             const mark = document.createElement('span')
-            if (member.isBot && member.avatar) {
+            const avatarUrl = member.isBot ? getBotAvatarUrl(member) : null
+            if (avatarUrl) {
               mark.className = `recent-avatar state-${member.state || 'idle'}`
               if (member.avatarColor) mark.style.background = member.avatarColor
               const img = document.createElement('img')
               img.alt = ''
-              img.src = `mascots/${member.avatar}.webp`
+              img.src = avatarUrl
+              img.addEventListener('error', () => {
+                mark.className = `dot ${member.state || 'idle'}`
+                mark.style.background = ''
+                mark.replaceChildren()
+              })
               mark.appendChild(img)
             } else {
               mark.className = `dot ${member.state || 'idle'}`
@@ -4958,9 +5056,9 @@
             px(5, 9, 2, 5, style.shirt)
           }
 
-          const mascot = member.isBot && !isWorker ? getMascot(member.avatar) : null
+          const mascot = member.isBot && !isWorker ? getBotAvatarImage(member) : null
           if (mascot) {
-            // Bot's own Orca avatar as the head
+            // Bot's own Orca avatar as the head (center-cropped for non-square uploads)
             const r = 12
             ctx.fillStyle = member.avatarColor || 'rgba(255,255,255,0.85)'
             ctx.beginPath()
@@ -4970,7 +5068,12 @@
             ctx.beginPath()
             ctx.arc(x, y + 1, r, 0, Math.PI * 2)
             ctx.clip()
-            ctx.drawImage(mascot, x - r, y + 1 - r, r * 2, r * 2)
+            const iw = mascot.naturalWidth
+            const ih = mascot.naturalHeight
+            const side = Math.min(iw, ih)
+            const sx = (iw - side) / 2
+            const sy = (ih - side) / 2
+            ctx.drawImage(mascot, sx, sy, side, side, x - r, y + 1 - r, r * 2, r * 2)
             ctx.restore()
           }
           // Head
@@ -5914,6 +6017,7 @@
           snapshot = data
           hasLoadedSnapshot = true
           const members = data.members || []
+          pruneCustomAvatars(members)
           noteStatusUpdates(members)
           const nextFocusedWsId = data.focusedWorkspaceId || null
           const nextWorkingMembers = members.filter((m) => m.state === 'working')

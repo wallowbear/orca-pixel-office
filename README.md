@@ -84,7 +84,7 @@ The worker also uses local Orca data and commands to support these features:
 
 - To mark bot chats that are already open in Orca tabs, `listOpenSessionIds()` opens `~/Library/Application Support/orca/agent-session-domain.db` with Node.js SQLite's `{ readOnly: true }` option. It reads only `agent_session_tabs.session_id` and the associated `agent_session_records.record_json` provider-handle metadata; it does not read conversation contents or modify the database. This local read is used because there is no public Host API for checking whether a bot chat is open in a tab. The path is currently macOS-specific; on other operating systems this check falls back to an empty set. We intend to use a public Host API if one becomes available.
 - It runs `orca worktree ps --since 7d --json` locally to supplement agent task titles and parent-child relationships.
-- For bot workspaces, it reads the local `~/.orca/bots/<bot>/bot.json` to display the bot's mascot avatar and color.
+- For bot workspaces, it reads the local `~/.orca/bots/<bot>/bot.json` and, for uploaded custom avatars, the local `~/.orca/bots/<bot>/avatar.{png,webp,jpg,jpeg,gif}` image to display the bot's avatar and color (downscaled to a small thumbnail via `sips` on macOS before sending to the panel).
 - Only when a user chooses to continue a bot chat, it runs `orca bot chats open ... --focus --json` locally to open that chat in Orca.
 
 The panel stores layout and character positions in browser `localStorage`. These database, file, and CLI operations run locally. The repository has no network upload logic; workspace, agent, and session data are used for local display and interaction.
