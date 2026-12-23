@@ -15,7 +15,7 @@
   "icon": "icon.png",
   "cover": {
     "path": "cover.png",
-    "alt": "Pixel Office 2.5D isometric workspace visualization in light and dark themes showing bots, agents, and task links"
+    "alt": "Pixel Office 2.5D isometric workspace view showing Bots and Projects zones, custom bot avatars, live agents, and task links"
   },
   "screenshots": [
     {
