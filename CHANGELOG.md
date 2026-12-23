@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.20 - 2026-12-23
+
+- **Custom Bot avatars & layout stability:** Added support for custom uploaded Bot avatars via a cached thumbnail RPC (downscaled locally via `sips` on macOS to stay well under the IPC limit), locked platform and zone origins with compact sizing and stabilized seat positions, and moved the command target picker banner to the bottom of the stage.
+- **自定义 Bot 头像与布局稳定：** 支持通过带缓存的缩略图 RPC 显示 Bot 自定义上传头像（macOS 上本地通过 `sips` 压缩以控制 IPC 体积）；锁定平台与区域原点，保持紧凑尺寸并稳定座位排布；将命令目标选择横幅移至画布底部。
+- **カスタム Bot アバターとレイアウト安定化：** キャッシュ付きサムネイル RPC によりカスタムアップロードの Bot アバター表示に対応しました（macOS では `sips` でローカル縮小）。また、プラットフォームとゾーンの原点を固定してコンパクトなサイズと座席配置を安定させ、命令対象選択バナーをステージ下部へ移動しました。
+
 ## 0.2.19 - 2026-12-22
 
 - **Command advanced settings:** Moved Agent, launch mode (`Chat` / `Terminal`), and new model / reasoning effort selection into a collapsible `Advanced Settings` section for spawning characters (Project zones, Bot zones, idle workspaces, and empty Bots). Defaults follow the source character's Agent and launch mode with default model; expanding loads available models via `orca agent models` and also supports custom model IDs. Fixed follow-up commands to Bot characters running in terminal mode so they send to the terminal instead of spawning a new chat.
