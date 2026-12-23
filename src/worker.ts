@@ -203,7 +203,7 @@ async function fetchWorktreePsTitles(): Promise<PsTitleIndex> {
       // try next candidate
     }
   }
-  return index
+  return psCache ? psCache.index : index
 }
 
 export type OfficeState = 'working' | 'needs-you' | 'done' | 'error' | 'idle'
@@ -441,21 +441,47 @@ const primarySeatKeyByWorkspace = new Map<string, string>()
 function canonicalSeatKey(
   wsId: string,
   ag: { terminalId?: string | null; sessionId?: string | null },
-  idx: number
+  idx: number,
+  orcaSessionId?: string | null,
+  usedSeatKeys?: Set<string>
 ): string {
-  const aliases = [ag.sessionId, ag.terminalId].filter((v): v is string => Boolean(v))
+  const aliases = [
+    orcaSessionId ? `orca:${orcaSessionId}` : null,
+    ag.sessionId,
+    ag.terminalId
+  ].filter((v): v is string => Boolean(v))
+  const taken = (k: string) => Boolean(usedSeatKeys?.has(k))
   // Agent order can change between snapshots, so only anonymous seats use the index.
-  if (aliases.length === 0) return `idx:${idx}`
+  if (aliases.length === 0) {
+    let key = `idx:${idx}`
+    let n = 1
+    while (taken(key)) key = `idx:${idx}:${n++}`
+    usedSeatKeys?.add(key)
+    return key
+  }
   let canon = ''
   for (const alias of aliases) {
     const hit = seatAliasByWorkspace.get(`${wsId}|${alias}`)
-    if (hit) {
+    if (hit && !taken(hit)) {
       canon = hit
       break
     }
   }
-  if (!canon) canon = aliases[0]
-  for (const alias of aliases) seatAliasByWorkspace.set(`${wsId}|${alias}`, canon)
+  if (!canon) {
+    canon = aliases.find((a) => !taken(a)) || ''
+  }
+  if (!canon) {
+    let n = 1
+    canon = `${aliases[0]}:${idx}`
+    while (taken(canon)) canon = `${aliases[0]}:${idx}:${n++}`
+  }
+  for (const alias of aliases) {
+    const existing = seatAliasByWorkspace.get(`${wsId}|${alias}`)
+    if (!existing || !taken(existing)) {
+      seatAliasByWorkspace.set(`${wsId}|${alias}`, canon)
+    }
+  }
+  usedSeatKeys?.add(canon)
   return canon
 }
 
@@ -559,12 +585,13 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
       isSubagent: boolean
       seatKey: string
     }[] = []
+    const usedSeatKeys = new Set<string>()
     agents.forEach((ag, idx) => {
       const psInfo =
         (ag.sessionId ? psTitles.bySession.get(ag.sessionId) : undefined) ||
         (ag.terminalId ? psTitles.byPane.get(ag.terminalId) : undefined) ||
-        psTitles.byTime.get(`${ws.id}|t:${ag.stateStartedAt}`) ||
-        (ws.path ? psTitles.byTime.get(`${ws.path}|t:${ag.stateStartedAt}`) : undefined)
+        (ag.stateStartedAt ? psTitles.byTime.get(`${ws.id}|t:${ag.stateStartedAt}`) : undefined) ||
+        (ws.path && ag.stateStartedAt ? psTitles.byTime.get(`${ws.path}|t:${ag.stateStartedAt}`) : undefined)
 
       // Filter out internal/unlisted agents (e.g. completed "New messages" orchestration workers)
       if (psInfo && psInfo.listed === false) return
@@ -576,13 +603,13 @@ async function buildSnapshot(orca: OrcaWorkerApi): Promise<OfficeSnapshot> {
         idx,
         psInfo,
         isSubagent,
-        seatKey: psInfo?.orcaSessionId ? `orca:${psInfo.orcaSessionId}` : canonicalSeatKey(ws.id, ag, idx)
+        seatKey: canonicalSeatKey(ws.id, ag, idx, psInfo?.orcaSessionId, usedSeatKeys)
       })
     })
 
     if (visibleAgents.length > 0) {
       let primaryKey = primarySeatKeyByWorkspace.get(ws.id) || ''
-      if (!visibleAgents.some((v) => v.seatKey === primaryKey && !v.isSubagent)) {
+      if (!visibleAgents.some((v) => v.seatKey === primaryKey)) {
         const main = visibleAgents.find((v) => !v.isSubagent) || visibleAgents[0]
         primaryKey = main.seatKey
         primarySeatKeyByWorkspace.set(ws.id, primaryKey)
