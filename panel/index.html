@@ -3018,7 +3018,10 @@
         } catch {
           signpostOffsets = {}
         }
-        const FLOOR_PRESETS = ['#e8dfd1', '#ccdfed', '#d1e3d2', '#dfd5ec', '#eed6c2', '#ebd2da']
+        const FLOOR_PRESETS = [
+          '#e8dfd1', '#ccdfed', '#d1e3d2', '#dfd5ec', '#eed6c2', '#ebd2da',
+          '#f2df9c', '#a8dcd4', '#cbdf9f', '#adbde6', '#efb4a2', '#d8acda'
+        ]
         const floorKey = p => p.isRemote ? 'remote:' + p.hostId : 'local'
         const floorStorageKey = 'pixel-office.host-floors.v1'
         const floorColors = new Map()
