@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.24 - 2026-12-26
+
+- **Remote hosts:** Each host has separate Bot and Project islands with 12 floor colors. Remote characters follow open sessions. On macOS, two-way focus uses Orca’s visible tabs and requires Accessibility permission.
+- **远端主机：** 每台主机分别展示 Bot 岛和项目岛，提供 12 种地板配色。角色数量随远端会话更新。macOS 上可在角色和聊天标签之间双向对焦，需开启辅助功能权限，识别结果取决于当前可见的标签和对话内容。
+- **リモートホスト：** ホストごとに Bot とプロジェクトの島を分け、床の色を 12 色から選べます。キャラクター数は開いているセッションに合わせて更新されます。macOS での双方向フォーカスには、表示中のタブとアクセシビリティ権限が必要です。
+
 ## 0.2.23 - 2026-12-23
 
 - **Persist camera zoom & pan across panel switches:** Saved the user's camera position and zoom level (`x`, `y`, `zoom`, `userMoved`) to `localStorage` so switching to another panel and back preserves the previous zoom level and view until manually reset.

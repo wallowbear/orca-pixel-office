@@ -23,13 +23,13 @@ Bots と Projects の2フロア構成、状態フィルター、ミニマップ�
 Orca のプラグイン設定で Git URL からのインストールを選び、次を入力します。
 
 ```text
-https://github.com/wallowbear/orca-pixel-office#v0.2.23
+https://github.com/wallowbear/orca-pixel-office#v0.2.24
 ```
 
 または CLI を使います。
 
 ```bash
-orca plugin install wallowbear/orca-pixel-office@v0.2.23
+orca plugin install wallowbear/orca-pixel-office@v0.2.24
 ```
 
 Orca の案内に従って権限を確認・承認してから、プラグインを有効にしてください。公開インストール時のプラグイン ID は `wallowbear.pixel-office` です。
@@ -91,9 +91,9 @@ worker は機能を支えるため、次のローカル Orca データとコマ�
 
 ## 公開情報
 
-- バージョン：`0.2.23`
+- バージョン：`0.2.24`
 - GitHub Topics：`orca-plugin`、`pixel-art`、`agent-dashboard`、`workspace`
-- Git タグ：`v0.2.23`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
+- Git タグ：`v0.2.24`（マニフェストのバージョンと一致）。今後のリリースではバージョンを更新し、新しいタグを公開してください。
 
 公開 GitHub リポジトリへのコードの push、`orca-plugin` Topic の追加、バージョンタグの push 後、Orca コミュニティディレクトリが掲載可否を自動確認します。[公式公開ガイド](https://orca.dev/docs/plugins/publish)を参照してください。公開インストール時のプラグイン ID は `<GitHub リポジトリ所有者>.pixel-office` です。`local.pixel-office` はローカルフォルダーの読み込み専用です。
 
