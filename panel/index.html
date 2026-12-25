@@ -2120,14 +2120,14 @@
             floorA: '#e8dfd1',
             floorB: '#e3d9c9',
             floorStroke: 'rgba(110, 96, 78, 0.05)',
-            loungeA: '#e1dbd0',
-            loungeB: '#dad3c7',
             dividerLine: 'rgba(130, 118, 102, 0.28)',
             // Zone carpets (low saturation, subtle contrast)
             botsCarpetFill: 'rgba(143, 166, 154, 0.24)',
             botsCarpetStroke: 'rgba(110, 138, 124, 0.42)',
             projCarpetFill: 'rgba(182, 169, 150, 0.22)',
             projCarpetStroke: 'rgba(148, 135, 116, 0.36)',
+            remoteCarpetFill: 'rgba(125, 164, 189, 0.24)',
+            remoteCarpetStroke: 'rgba(72, 122, 156, 0.46)',
             // Walls (soft warm ivory/cream)
             wallTop: '#ded7cb',
             wallLeftOuter: '#cec6b8',
@@ -2220,14 +2220,14 @@
             floorA: '#222836',
             floorB: '#1f2532',
             floorStroke: 'rgba(255, 255, 255, 0.03)',
-            loungeA: '#1d2330',
-            loungeB: '#1a202c',
             dividerLine: 'rgba(148, 163, 184, 0.16)',
             // Zone carpets
             botsCarpetFill: 'rgba(94, 134, 122, 0.16)',
             botsCarpetStroke: 'rgba(110, 158, 142, 0.34)',
             projCarpetFill: 'rgba(112, 130, 158, 0.14)',
             projCarpetStroke: 'rgba(132, 150, 178, 0.28)',
+            remoteCarpetFill: 'rgba(66, 118, 156, 0.18)',
+            remoteCarpetStroke: 'rgba(94, 158, 202, 0.38)',
             // Walls (deep slate blue-grey)
             wallTop: '#2e3546',
             wallLeftOuter: '#1c212c',
@@ -3018,6 +3018,44 @@
         } catch {
           signpostOffsets = {}
         }
+        const FLOOR_PRESETS = ['#e8dfd1', '#ccdfed', '#d1e3d2', '#dfd5ec', '#eed6c2', '#ebd2da']
+        const floorKey = p => p.isRemote ? 'remote:' + p.hostId : 'local'
+        const floorStorageKey = 'pixel-office.host-floors.v1'
+        const floorColors = new Map()
+        try {
+          for (const [id, hex] of JSON.parse(localStorage.getItem(floorStorageKey) || '[]')) {
+            if (/^#[0-9a-f]{6}$/i.test(hex)) floorColors.set(id, hex.toLowerCase())
+          }
+        } catch {}
+        function setFloorColor(platform, hex) {
+          const id = floorKey(platform)
+          if (hex) floorColors.set(id, hex.toLowerCase())
+          else floorColors.delete(id)
+          try {
+            localStorage.setItem(floorStorageKey, JSON.stringify([...floorColors]))
+          } catch {}
+        }
+        function floorColor(platform) {
+          const id = floorKey(platform)
+          if (!floorColors.has(id) && platform.isRemote) {
+            const used = new Set(floorColors.values())
+            used.add(floorColors.get('local') || FLOOR_PRESETS[0])
+            setFloorColor(platform, FLOOR_PRESETS.find(c => !used.has(c)) ||
+              FLOOR_PRESETS[1 + (floorColors.size % (FLOOR_PRESETS.length - 1))])
+          }
+          return floorColors.get(id) || FLOOR_PRESETS[0]
+        }
+        const districtPlates = []
+        let hoveredPlate = null
+        function plateAt(pos) {
+          for (let i = districtPlates.length - 1; i >= 0; i--) {
+            const { inverse, width, platform } = districtPlates[i]
+            const point = inverse.transformPoint(pos)
+            if (Math.abs(point.x) <= width / 2 && Math.abs(point.y) <= 12) return platform
+          }
+          return null
+        }
+
         let lastPlatforms = []
         let lastPlacedZones = []
         let resizeHandles = []
@@ -3867,12 +3905,50 @@
 
           const botMap = new Map()
           const projectMap = new Map()
+          const remoteHostMap = new Map()
+          const remoteHostMeta = new Map()
+          const ensureRemoteHostMaps = (hid) => {
+            if (!remoteHostMap.has(hid)) {
+              remoteHostMap.set(hid, { bots: new Map(), projects: new Map() })
+            }
+            return remoteHostMap.get(hid)
+          }
+          for (const h of (snapshot && snapshot.remoteHosts) || []) {
+            if (!h || !h.id) continue
+            remoteHostMeta.set(h.id, h)
+            ensureRemoteHostMaps(h.id)
+          }
 
           for (const m of uniqueMembers) {
             const isBot =
               Boolean(m.isBot) ||
               (m.project && m.project.toLowerCase() === 'bots')
-            if (isBot) {
+            if (m.isRemote && m.hostId) {
+              const hid = String(m.hostId)
+              const hMaps = ensureRemoteHostMaps(hid)
+              if (!remoteHostMeta.has(hid)) {
+                remoteHostMeta.set(hid, {
+                  id: hid,
+                  name: m.hostName || hid,
+                  online: true,
+                  platform: null
+                })
+              }
+              if (isBot) {
+                const botName = (
+                  (m.project && m.project.toLowerCase() !== 'bots' ? m.project : '') ||
+                  m.workspaceName ||
+                  m.name ||
+                  'Bot'
+                ).trim()
+                if (!hMaps.bots.has(botName)) hMaps.bots.set(botName, [])
+                hMaps.bots.get(botName).push(m)
+              } else {
+                const projName = (m.project || m.workspaceName || t('otherProject')).trim()
+                if (!hMaps.projects.has(projName)) hMaps.projects.set(projName, [])
+                hMaps.projects.get(projName).push(m)
+              }
+            } else if (isBot) {
               const botName = (
                 (m.project && m.project.toLowerCase() !== 'bots' ? m.project : '') ||
                 m.workspaceName ||
@@ -4151,7 +4227,7 @@
           const platforms = []
           const placedZones = []
 
-          const buildPlatform = (id, label, isBot, groupRooms) => {
+          const buildPlatform = (id, label, isBot, groupRooms, meta = null) => {
             ensureRoomAnchors(id, groupRooms)
             const platformRooms = []
 
@@ -4195,6 +4271,22 @@
                 const shift = stackShift(GRID_W, initGh, GRID_W, projH)
                 gx = projA.gx - shift.x
                 gy = projA.gy - shift.y
+              } else if (meta && meta.isRemote) {
+                const idx = meta.remoteIndex || 0
+                const baseAnchor = platformAnchors.get('bots') || platformAnchors.get('projects')
+                if (meta.remoteRole === 'projects' && meta.botPlatformId && platformAnchors.has(meta.botPlatformId)) {
+                  const rBotA = platformAnchors.get(meta.botPlatformId)
+                  const rBotH = meta.botHeight || 5
+                  const shift = stackShift(GRID_W, rBotH, GRID_W, initGh)
+                  gx = rBotA.gx + shift.x
+                  gy = rBotA.gy + shift.y
+                } else if (baseAnchor) {
+                  gx = baseAnchor.gx + GRID_W + 2.6 + idx * (GRID_W + 2.2)
+                  gy = baseAnchor.gy
+                } else {
+                  gx = idx * (GRID_W + 2.2)
+                  gy = 0
+                }
               }
               pAnchor = { gx, gy }
               platformAnchors.set(id, pAnchor)
@@ -4205,6 +4297,10 @@
               id,
               label,
               isBot,
+              isRemote: Boolean(meta && meta.isRemote),
+              hostId: meta ? meta.hostId : null,
+              hostName: meta ? meta.hostName : null,
+              hostOnline: meta ? Boolean(meta.hostOnline) : true,
               gx: pAnchor.gx,
               gy: pAnchor.gy,
               gw: GRID_W,
@@ -4225,6 +4321,66 @@
           if (projectRooms.length > 0) {
             platforms.push(buildPlatform('projects', t('platformProjects'), false, projectRooms))
           }
+          const sortedRemoteHostIds = Array.from(remoteHostMap.keys()).sort((a, b) => {
+            const na = (remoteHostMeta.get(a)?.name || a).toLowerCase()
+            const nb = (remoteHostMeta.get(b)?.name || b).toLowerCase()
+            return na.localeCompare(nb)
+          })
+          sortedRemoteHostIds.forEach((hid, rIdx) => {
+            const meta = remoteHostMeta.get(hid) || { id: hid, name: hid, online: false }
+            const hostLabel = meta.name || hid
+            const hMaps = remoteHostMap.get(hid)
+            const remoteBotRooms = sortEntries(Array.from(hMaps.bots.entries())).map(
+              ([botName, list]) => ({
+                id: `remote:${hid}:bot:${botName}`,
+                title: botName,
+                isBot: true,
+                isRemote: true,
+                hostId: hid,
+                hostName: hostLabel,
+                members: list
+              })
+            )
+            const remoteProjRooms = sortEntries(Array.from(hMaps.projects.entries())).map(
+              ([projName, list]) => ({
+                id: `remote:${hid}:proj:${projName}`,
+                title: projName,
+                isBot: false,
+                isRemote: true,
+                hostId: hid,
+                hostName: hostLabel,
+                members: list
+              })
+            )
+            const botPlatId = `remote:${hid}:bots`
+            let botPlatHeight = 0
+            if (remoteBotRooms.length > 0) {
+              const bp = buildPlatform(botPlatId, `${hostLabel} · BOTS`, true, remoteBotRooms, {
+                isRemote: true,
+                remoteRole: 'bots',
+                hostId: hid,
+                hostName: hostLabel,
+                hostOnline: Boolean(meta.online),
+                remoteIndex: rIdx
+              })
+              botPlatHeight = bp.gh
+              platforms.push(bp)
+            }
+            if (remoteProjRooms.length > 0 || remoteBotRooms.length === 0) {
+              platforms.push(
+                buildPlatform(`remote:${hid}:projects`, `${hostLabel} · PROJECTS`, false, remoteProjRooms, {
+                  isRemote: true,
+                  remoteRole: 'projects',
+                  botPlatformId: remoteBotRooms.length > 0 ? botPlatId : null,
+                  botHeight: botPlatHeight,
+                  hostId: hid,
+                  hostName: hostLabel,
+                  hostOnline: Boolean(meta.online),
+                  remoteIndex: rIdx
+                })
+              )
+            }
+          })
 
           // Fallback empty platform when filter yields 0 members
           if (platforms.length === 0) {
@@ -4536,8 +4692,96 @@
         }
 
         // ---- Open 2.5D Isometric Floor Platforms (Wall-less) ----
+
+        function openFloorPicker(platform, clientX, clientY) {
+          document.querySelector('#floor-color-picker')?.remove()
+          const picker = document.createElement('div')
+          picker.id = 'floor-color-picker'
+          const host = platform.name || platform.hostName || (currentLocale === 'zh' ? '本机' : 'Local')
+          Object.assign(picker.style, {
+            position: 'fixed', left: `${Math.max(8, Math.min(clientX, innerWidth - 236))}px`,
+            top: `${Math.max(8, Math.min(clientY, innerHeight - 220))}px`, zIndex: '10000',
+            width: '216px', padding: '12px', borderRadius: '10px',
+            background: 'var(--card)', color: 'var(--fg)',
+            border: '1px solid var(--border, #ccc)', boxShadow: '0 8px 28px #0003',
+            font: '12px system-ui, sans-serif'
+          })
+          picker.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></strong>
+              <button type="button" aria-label="Close" style="border:0;background:none;color:inherit;cursor:pointer;font-size:16px">×</button>
+            </div>
+            <div data-swatches style="display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-bottom:12px"></div>
+            <label style="display:flex;align-items:center;gap:8px">
+              <input type="color" style="cursor:pointer;width:42px;height:28px;padding:0">
+              HEX <input type="text" maxlength="7" style="width:84px;background:transparent;color:inherit;border:1px solid var(--border);border-radius:5px;padding:5px">
+            </label>
+            <button type="button" data-reset style="margin-top:9px;border:1px solid var(--border);border-radius:5px;padding:5px 9px;background:transparent;color:inherit;cursor:pointer"></button>`
+          picker.querySelector('strong').textContent = host
+          const close = () => {
+            picker.remove()
+            document.removeEventListener('pointerdown', outside, true)
+            document.removeEventListener('keydown', escape)
+          }
+          const outside = e => { if (!picker.contains(e.target)) close() }
+          const escape = e => { if (e.key === 'Escape') close() }
+          picker.querySelector('button').onclick = close
+          const input = picker.querySelector('[type=text]')
+          const custom = picker.querySelector('[type=color]')
+          const grid = picker.querySelector('[data-swatches]')
+          function sync() {
+            const color = floorColor(platform)
+            input.value = custom.value = color
+            for (const button of grid.children) {
+              const selected = color === button.title
+              button.setAttribute('aria-pressed', String(selected))
+              button.style.outline = selected ? '2px solid var(--accent)' : ''
+              button.textContent = selected ? '✓' : ''
+            }
+          }
+          function apply(value) {
+            setFloorColor(platform, value)
+            sync()
+          }
+          custom.oninput = () => apply(custom.value)
+          input.oninput = () => {
+            if (/^#[0-9a-f]{6}$/i.test(input.value)) apply(input.value)
+          }
+          input.onblur = sync
+          for (const color of FLOOR_PRESETS) {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.title = color
+            button.setAttribute('aria-label', color)
+            Object.assign(button.style, {
+              height: '25px', padding: '0', border: '1px solid #8886', borderRadius: '5px',
+              background: color, color: '#334155', cursor: 'pointer'
+            })
+            button.onclick = () => apply(color)
+            grid.append(button)
+          }
+          const reset = picker.querySelector('[data-reset]')
+          reset.textContent = { zh: '恢复默认', ja: 'リセット', en: 'Reset' }[currentLocale]
+          reset.onclick = () => apply(null)
+          sync()
+          document.body.append(picker)
+          document.addEventListener('pointerdown', outside, true)
+          document.addEventListener('keydown', escape)
+        }
+
+        function platformFloor(platform, T) {
+          const hex = floorColor(platform)
+          if (hex === FLOOR_PRESETS[0]) return [T.floorA, T.floorB, T.slabL, T.slabR]
+          const rgb = hex.slice(1).match(/../g).map(v => parseInt(v, 16))
+          const night = T === THEMES.night
+          const base = night ? rgb.map(v => 18 + v * 0.19 + (v - Math.max(...rgb)) * 0.55) : rgb
+          return [1, 0.95, 0.86, 0.77].map(scale =>
+            'rgb(' + base.map(v => Math.max(0, Math.round(v * scale))).join(',') + ')')
+        }
+
         function drawFloorPlatform(platform, T) {
           const { gx, gy, gw, gh, isBot } = platform
+          const [tileA, tileB, slabL, slabR] = platformFloor(platform, T)
           const slabD = 5.5
 
           // 1. Thin 2.5D floor slab side thickness
@@ -4547,8 +4791,8 @@
           const c01b = iso(gx, gy + gh, -slabD)
           const c11b = iso(gx + gw, gy + gh, -slabD)
           const c10b = iso(gx + gw, gy, -slabD)
-          poly([c01, c11, c11b, c01b], T.slabL)
-          poly([c10, c11, c11b, c10b], T.slabR)
+          poly([c01, c11, c11b, c01b], slabL)
+          poly([c10, c11, c11b, c10b], slabR)
 
           // 2. Clean low-contrast isometric floor grid
           const cols = Math.ceil(gw)
@@ -4560,13 +4804,7 @@
               const y0 = gy + iy
               const y1 = Math.min(gy + gh, y0 + 1)
               const alt = (ix + iy) % 2 === 0
-              const fill = isBot
-                ? alt
-                  ? T.loungeA
-                  : T.loungeB
-                : alt
-                  ? T.floorA
-                  : T.floorB
+              const fill = alt ? tileA : tileB
               poly(
                 [iso(x0, y0), iso(x1, y0), iso(x1, y1), iso(x0, y1)],
                 fill,
@@ -4602,8 +4840,14 @@
           const p3 = iso(z.gx, z.gy + z.gh, 0.25)
           poly(
             [p0, p1, p2, p3],
-            z.isBot ? T.botsCarpetFill : T.projCarpetFill,
-            isRoomActive ? '#38bdf8' : z.isBot ? T.botsCarpetStroke : T.projCarpetStroke,
+            z.isBot ? T.botsCarpetFill : z.isRemote ? T.remoteCarpetFill : T.projCarpetFill,
+            isRoomActive
+              ? '#38bdf8'
+              : z.isBot
+                ? T.botsCarpetStroke
+                : z.isRemote
+                  ? T.remoteCarpetStroke
+                  : T.projCarpetStroke,
             isRoomActive ? 1.8 : 1.1
           )
         }
@@ -4711,7 +4955,8 @@
           ctx.save()
           ctx.translate(anchor.x, anchor.y)
           // Align to 2:1 isometric ground plane along left-front edge (c01 -> c11)
-          ctx.transform(0.92, 0.46, -0.84, 0.42, 0, 0)
+          const matrix = new DOMMatrix([0.92, 0.46, -0.84, 0.42, anchor.x, anchor.y])
+          ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, 0, 0)
 
           ctx.font = 'bold 11px ui-monospace, monospace'
           const titleW = ctx.measureText(title).width
@@ -4720,8 +4965,14 @@
 
           const padX = 10
           const accentW = 3
+          const dotW = platform.isRemote ? 10 : 0
           const gap = 8
-          const boxW = Math.round(accentW + gap + titleW + gap + countW + padX * 2)
+          const action = { zh: '配色', en: 'Color', ja: '配色' }[currentLocale]
+          ctx.font = 'bold 10px system-ui'
+          const actionW = Math.ceil(ctx.measureText(action).width) + 31
+          const boxW = Math.round(accentW + gap + dotW + titleW + gap + countW + padX * 2 + actionW)
+          districtPlates.push({ platform, inverse: matrix.inverse(), width: boxW })
+          const hot = hoveredPlate === platform.id
           const boxH = 20
           const bx = -boxW / 2
           const by = -boxH / 2
@@ -4733,26 +4984,50 @@
           // Ground nameplate body
           ctx.fillStyle = T.signBg
           ctx.fillRect(bx, by, boxW, boxH)
-          ctx.strokeStyle = platform.isBot ? T.botsCarpetStroke : T.projCarpetStroke
-          ctx.lineWidth = 1.1
+          const accent = hot ? '#0ea5e9' : T.plateSelBorder
+          ctx.strokeStyle = hot ? accent : platformFloor(platform, T)[3]
+          ctx.lineWidth = hot ? 2 : 1.1
           ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1)
 
-          // Left accent bar
-          ctx.fillStyle = platform.isBot ? STATUS_COLORS.working.main : T.plateSelBorder
+          const x = bx + boxW - actionW - 4
+          ctx.fillStyle = hot ? '#0369a1' : T.signBg
+          ctx.fillRect(x, -8, actionW, 16)
+          ctx.strokeStyle = accent
+          ctx.lineWidth = 1
+          ctx.strokeRect(x, -8, actionW, 16)
+          ctx.fillStyle = floorColor(platform)
+          ctx.fillRect(x + 4, -5, 10, 10)
+          ctx.strokeStyle = T.signSub
+          ctx.strokeRect(x + 4, -5, 10, 10)
+          ctx.textAlign = 'left'
+          ctx.textBaseline = 'middle'
+          ctx.fillStyle = hot ? '#fff' : T.signText
+          ctx.fillText(action + ' ▾', x + 17, 0.5)
+
+          ctx.fillStyle = accent
           ctx.fillRect(bx + padX - 2, by + 4.5, accentW, boxH - 9)
 
           ctx.textAlign = 'left'
           ctx.textBaseline = 'middle'
 
+          let textX = bx + padX + accentW + 4
+          if (platform.isRemote) {
+            ctx.beginPath()
+            ctx.arc(textX + 3, 0, 3, 0, Math.PI * 2)
+            ctx.fillStyle = platform.hostOnline ? '#22c55e' : '#94a3b8'
+            ctx.fill()
+            textX += dotW
+          }
+
           // District title
           ctx.font = 'bold 11px ui-monospace, monospace'
           ctx.fillStyle = T.signText
-          ctx.fillText(title, bx + padX + accentW + 4, 0.5)
+          ctx.fillText(title, textX, 0.5)
 
           // District count
           ctx.font = '8.5px ui-monospace, monospace'
           ctx.fillStyle = T.signSub
-          ctx.fillText(countText, bx + padX + accentW + 4 + titleW + gap, 0.5)
+          ctx.fillText(countText, textX + titleW + gap, 0.5)
 
           ctx.restore()
         }
@@ -5544,6 +5819,7 @@
           characterHeadPos = new Map()
           resizeHandles = []
           signpostHitBoxes = []
+          districtPlates.length = 0
 
           // 1. Open 2.5D Isometric Floor Platforms (Bots District + Projects District, no walls)
           for (const platform of platforms) {
@@ -5978,7 +6254,7 @@
             mctx.moveTo(pts[0].x, pts[0].y)
             for (let i = 1; i < pts.length; i++) mctx.lineTo(pts[i].x, pts[i].y)
             mctx.closePath()
-            mctx.fillStyle = T.floorBase || 'rgba(148,163,184,0.22)'
+            mctx.fillStyle = platformFloor(p, T)[0]
             mctx.fill()
             mctx.strokeStyle = T.floorBorder || 'rgba(100,116,139,0.4)'
             mctx.lineWidth = 1
@@ -6277,6 +6553,11 @@
             }
             return
           }
+          const plate = plateAt(pos)
+          if (plate && !hitTestResizeHandle(pos.x, pos.y)) {
+            openFloorPicker(plate, ev.clientX, ev.clientY)
+            return
+          }
           if (!layoutUnlocked && ev.shiftKey) {
             const hit = hitTest(pos.x, pos.y)
             if (hit) {
@@ -6549,6 +6830,15 @@
           }
 
           const pos = screenToWorld(ev)
+          const plate = ev.target === canvas && !commandDragState.active && !commandPickMode &&
+            !hitTestResizeHandle(pos.x, pos.y) && plateAt(pos)
+          hoveredPlate = plate ? plate.id : null
+          if (plate) {
+            hoveredId = hoveredRoomId = hoveredSignpostRoomId = hoveredResizeHandle = null
+            canvas.classList.remove('can-grab', 'resize-gx', 'resize-gy')
+            canvas.classList.add('pointing')
+            return
+          }
           if (layoutUnlocked) {
             const handle = hitTestResizeHandle(pos.x, pos.y)
             if (handle) {

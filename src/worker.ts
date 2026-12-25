@@ -438,6 +438,19 @@ export interface OfficeMember {
   unread: boolean
   terminalCount: number
   focused: boolean
+  hostId?: string | null
+  hostName?: string | null
+  isRemote?: boolean
+}
+
+export interface RemoteHostInfo {
+  id: string
+  name: string
+  kind: 'environment' | 'ssh'
+  platform?: string | null
+  selector: string
+  online: boolean
+  projectCount: number
 }
 
 export interface CommandLink {
@@ -694,6 +707,7 @@ export interface OfficeSnapshot {
   members: OfficeMember[]
   commandLinks: CommandLink[]
   focusedWorkspaceId: string | null
+  remoteHosts?: RemoteHostInfo[]
   updatedAt: number
   counts: {
     all: number
@@ -703,6 +717,226 @@ export interface OfficeSnapshot {
     error: number
     idle: number
   }
+}
+
+const REMOTE_HOSTS_CACHE_TTL_MS = 15 * 1000
+let remoteHostsCache: {
+  at: number
+  hosts: RemoteHostInfo[]
+  members: OfficeMember[]
+  botHostById: Map<string, { id: string; name: string }>
+} | null = null
+
+function mapRemoteWorkspaceState(status?: string | null): OfficeState {
+  const s = (status || '').toLowerCase()
+  if (s === 'in-progress' || s === 'working' || s === 'running' || s === 'active') return 'working'
+  if (s === 'needs-you' || s === 'blocked' || s === 'waiting') return 'needs-you'
+  if (s === 'error' || s === 'failed') return 'error'
+  if (s === 'done' || s === 'completed' || s === 'complete') return 'done'
+  return 'idle'
+}
+
+function remoteBaseName(p?: string | null): string {
+  if (!p) return ''
+  const parts = p.split(/[\\/]+/).filter(Boolean)
+  return parts[parts.length - 1] || ''
+}
+
+async function fetchRemoteHostsAndMembers(
+  force = false
+): Promise<{
+  hosts: RemoteHostInfo[]
+  members: OfficeMember[]
+  botHostById: Map<string, { id: string; name: string }>
+}> {
+  const now = Date.now()
+  if (!force && remoteHostsCache && now - remoteHostsCache.at < REMOTE_HOSTS_CACHE_TTL_MS) {
+    return {
+      hosts: remoteHostsCache.hosts,
+      members: remoteHostsCache.members,
+      botHostById: remoteHostsCache.botHostById
+    }
+  }
+  const hosts: RemoteHostInfo[] = []
+  const remoteMembers: OfficeMember[] = []
+  const botHostById = new Map<string, { id: string; name: string }>()
+  try {
+    const raw = await runOrca(['host', 'list', '--json'], 6000)
+    const parsed = JSON.parse(raw) as {
+      ok?: boolean
+      result?: {
+        hosts?: Array<{
+          kind?: string
+          name?: string
+          id?: string
+          platform?: string
+          selector?: string
+        }>
+      }
+    }
+    const envHosts = (parsed.result?.hosts ?? []).filter(
+      (h) => h.kind === 'environment' && h.id && h.name
+    )
+    const settled = await Promise.all(
+      envHosts.map(async (h) => {
+        const hostInfo: RemoteHostInfo = {
+          id: String(h.id),
+          name: String(h.name),
+          kind: 'environment',
+          platform: h.platform || null,
+          selector: h.selector || `--environment '${String(h.name)}'`,
+          online: false,
+          projectCount: 0
+        }
+        const hostMembers: OfficeMember[] = []
+        const hostBotIds: string[] = []
+        const [wtRes, botRes] = await Promise.allSettled([
+          runOrca(['worktree', 'list', '--environment', hostInfo.name, '--json'], 6000),
+          runOrca(['bot', 'list', '--environment', hostInfo.name, '--json'], 6000)
+        ])
+
+        if (wtRes.status === 'fulfilled') {
+          try {
+            const wtParsed = JSON.parse(wtRes.value) as {
+              ok?: boolean
+              result?: {
+                worktrees?: Array<{
+                  id?: string
+                  path?: string
+                  branch?: string
+                  displayName?: string
+                  comment?: string
+                  isArchived?: boolean
+                  isUnread?: boolean
+                  lastActivityAt?: number
+                  workspaceStatus?: string
+                }>
+              }
+            }
+            if (wtParsed.ok !== false) {
+              hostInfo.online = true
+              const worktrees = (wtParsed.result?.worktrees ?? []).filter(
+                (w) => w && w.id && !w.isArchived
+              )
+              for (const wt of worktrees) {
+                const name = (wt.displayName || remoteBaseName(wt.path) || 'project').trim()
+                const branch = wt.branch ? wt.branch.replace(/^refs\/heads\//, '') : null
+                hostMembers.push({
+                  id: `remote:${hostInfo.id}:${wt.id}`,
+                  name,
+                  workspaceId: String(wt.id),
+                  workspaceName: name,
+                  project: name,
+                  isBot: false,
+                  avatar: null,
+                  avatarColor: null,
+                  avatarKey: null,
+                  isSubagent: false,
+                  isWorker: false,
+                  parentId: null,
+                  parentPaneKey: null,
+                  mentionIds: [],
+                  nestParentWorkspaceId: null,
+                  branch,
+                  kind: 'workspace',
+                  agentKind: null,
+                  terminalId: null,
+                  sessionId: null,
+                  orcaSessionId: null,
+                  state: mapRemoteWorkspaceState(wt.workspaceStatus),
+                  rawState: wt.workspaceStatus || 'idle',
+                  taskTitle: (wt.comment || '').trim() || branch || name,
+                  sinceAt: wt.lastActivityAt || null,
+                  unread: Boolean(wt.isUnread),
+                  terminalCount: 0,
+                  focused: false,
+                  hostId: hostInfo.id,
+                  hostName: hostInfo.name,
+                  isRemote: true
+                })
+              }
+              hostInfo.projectCount = hostMembers.length
+            }
+          } catch {
+            // ignore parse error
+          }
+        }
+
+        if (botRes.status === 'fulfilled') {
+          try {
+            const botParsed = JSON.parse(botRes.value) as {
+              ok?: boolean
+              result?: {
+                bots?: Array<{
+                  id?: string
+                  name?: string
+                  agent?: string
+                  paused?: boolean
+                  specialty?: string | null
+                }>
+              }
+            }
+            if (botParsed.ok !== false) {
+              hostInfo.online = true
+              for (const b of botParsed.result?.bots ?? []) {
+                if (!b || !b.id || !b.name) continue
+                const bid = String(b.id).toLowerCase()
+                hostBotIds.push(bid)
+                hostMembers.push({
+                  id: `remote-bot:${hostInfo.id}:${bid}`,
+                  name: String(b.name),
+                  workspaceId: `remote-bot:${hostInfo.id}:${bid}`,
+                  workspaceName: String(b.name),
+                  project: String(b.name),
+                  isBot: true,
+                  avatar: null,
+                  avatarColor: null,
+                  avatarKey: null,
+                  isSubagent: false,
+                  isWorker: false,
+                  parentId: null,
+                  parentPaneKey: null,
+                  mentionIds: [],
+                  nestParentWorkspaceId: null,
+                  branch: null,
+                  kind: 'agent',
+                  agentKind: b.agent || null,
+                  terminalId: null,
+                  sessionId: null,
+                  orcaSessionId: null,
+                  state: 'idle',
+                  rawState: b.paused ? 'paused' : 'idle',
+                  taskTitle: (b.specialty || '').trim() || hostInfo.name,
+                  sinceAt: null,
+                  unread: false,
+                  terminalCount: 0,
+                  focused: false,
+                  hostId: hostInfo.id,
+                  hostName: hostInfo.name,
+                  isRemote: true
+                })
+              }
+            }
+          } catch {
+            // ignore parse error
+          }
+        }
+
+        return { hostInfo, hostMembers, hostBotIds }
+      })
+    )
+    for (const { hostInfo, hostMembers, hostBotIds } of settled) {
+      hosts.push(hostInfo)
+      remoteMembers.push(...hostMembers)
+      for (const bid of hostBotIds) {
+        botHostById.set(bid, { id: hostInfo.id, name: hostInfo.name })
+      }
+    }
+  } catch {
+    // ignore if `orca host list` is unavailable
+  }
+  remoteHostsCache = { at: now, hosts, members: remoteMembers, botHostById }
+  return { hosts, members: remoteMembers, botHostById }
 }
 
 // Track recent error/failure outcomes from agent.status.changed events
@@ -882,9 +1116,10 @@ async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): P
     // ignore
   }
 
-  const [listResult, psTitles] = await Promise.all([
+  const [listResult, psTitles, remoteData] = await Promise.all([
     orca.host.call('workspace.list', { includeStatus: true }),
-    fetchWorktreePsTitles(force)
+    fetchWorktreePsTitles(force),
+    fetchRemoteHostsAndMembers(force)
   ])
   const workspaces = listResult.workspaces ?? []
   const members: OfficeMember[] = []
@@ -1101,6 +1336,28 @@ async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): P
     }
   }
 
+  // Tag local bot members that actually belong to a remote host, and append non-duplicate remote members
+  const existingRemoteBotIds = new Set<string>()
+  for (const m of members) {
+    if (!m.isBot) continue
+    const bid = botIdByMemberId.get(m.id)
+    if (!bid) continue
+    const host = remoteData.botHostById.get(bid)
+    if (host) {
+      m.isRemote = true
+      m.hostId = host.id
+      m.hostName = host.name
+      existingRemoteBotIds.add(bid)
+    }
+  }
+  for (const rm of remoteData.members) {
+    if (rm.isBot && rm.id.startsWith('remote-bot:')) {
+      const bid = rm.id.split(':')[2] || ''
+      if (bid && existingRemoteBotIds.has(bid)) continue
+    }
+    members.push(rm)
+  }
+
   // Resolve parentId for subagents so frontend can inherit the root main agent's color
   const memberByTerminal = new Map<string, OfficeMember>()
   const memberBySession = new Map<string, OfficeMember>()
@@ -1202,6 +1459,7 @@ async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): P
     members,
     commandLinks,
     focusedWorkspaceId,
+    remoteHosts: remoteData.hosts,
     updatedAt: now,
     counts
   }
