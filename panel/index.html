@@ -6372,9 +6372,12 @@
         }
 
         function applySnapshot(data) {
+          const previousTab = snapshot.focusedMemberId
           snapshot = data
           hasLoadedSnapshot = true
           const members = data.members || []
+          const exact = data.focusedMemberId && members.find(m => m.id === data.focusedMemberId)
+          const changedTab = exact && exact.id !== previousTab
           pruneCustomAvatars(members)
           noteStatusUpdates(members)
           const nextFocusedWsId = data.focusedWorkspaceId || null
@@ -6382,7 +6385,10 @@
           const newlyWorking = nextWorkingMembers.filter((m) => !prevWorkingIds.has(m.id))
 
           if (!dragState.active) {
-            if (nextFocusedWsId && nextFocusedWsId !== prevFocusedWorkspaceId) {
+            if (changedTab) {
+              if (selectedId) selectedId = exact.id
+              pendingFocusMemberId = exact.id
+            } else if (!exact && nextFocusedWsId && nextFocusedWsId !== prevFocusedWorkspaceId) {
               const focusedMembers = members.filter(
                 (m) => m.focused || m.workspaceId === nextFocusedWsId
               )
@@ -6433,6 +6439,8 @@
             focusBtn.textContent = t('focusBtnLoading')
             const result = await orca.plugin.request('office.focus', {
               workspaceId: member.workspaceId,
+              memberId: member.id,
+              hostId: member.hostId || null,
               terminalId: member.terminalId,
               orcaSessionId: member.orcaSessionId
             })

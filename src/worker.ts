@@ -707,6 +707,7 @@ async function saveCommandLinks(orca: OrcaWorkerApi, links: CommandLink[]): Prom
 export interface OfficeSnapshot {
   members: OfficeMember[]
   commandLinks: CommandLink[]
+  focusedMemberId?: string
   focusedWorkspaceId: string | null
   remoteHosts?: RemoteHostInfo[]
   updatedAt: number
@@ -720,7 +721,7 @@ export interface OfficeSnapshot {
   }
 }
 
-const REMOTE_HOSTS_CACHE_TTL_MS = 15 * 1000
+const REMOTE_HOSTS_CACHE_TTL_MS = 5000 // Refresh on the next 6s panel poll.
 let remoteHostsCache: {
   at: number
   hosts: RemoteHostInfo[]
@@ -741,6 +742,37 @@ function remoteBaseName(p?: string | null): string {
   if (!p) return ''
   const parts = p.split(/[\\/]+/).filter(Boolean)
   return parts[parts.length - 1] || ''
+}
+
+type RemoteTab = { id: string; kind: string; entityId: string; customTitle?: string; agentSessionAgent?: string }
+function remoteProjectTabs(hostId: string): Record<string, { tabs?: RemoteTab[]; groups?: { tabIds: string[] }[] }> {
+  try {
+    const path = join(homedir(), 'Library', 'Application Support', 'orca', 'remote-server-last-seen.json')
+    return JSON.parse(readFileSync(path, 'utf8')).servers?.[hostId]?.workspaces ?? {}
+  } catch {
+    return {}
+  }
+}
+
+// Keep message fragments out of panel snapshots.
+const projectHints = new WeakMap<OfficeMember, string>()
+function normalizeHint(text: string) {
+  return text.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 18)
+}
+async function activeRemoteProjectMember(group: OfficeMember[]) {
+  if (group.length === 1) return group[0]
+  const state = JSON.parse(await runOrca(['computer', 'get-app-state', ...axOptions]))
+  const tree: string = state.result?.snapshot?.treeText || ''
+  const body = tree.split(/\d+ pop up button (?:聊天设置|Chat settings|チャット設定)/)[1]?.split(/\d+ text entry area/)[0]
+  if (!body) return
+  const matches = group.filter(m => {
+    if (group.filter(other => other.taskTitle === m.taskTitle).length === 1 && body.split('\n').some(line => line.trim().replace(/^\d+ text /, '') === m.taskTitle)) return true
+    const hint = projectHints.get(m)
+    if (hint && hint.length >= 5) return body.split('\n').some(line => normalizeHint(line.replace(/^.*?(?:text |Text: )/, '')).startsWith(hint.slice(0, 6)))
+    const agent = m.agentKind?.toLowerCase()
+    return agent && body.toLowerCase().includes(agent) && /开始与|Start a chat|Start chatting/i.test(body)
+  })
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 async function fetchRemoteHostsAndMembers(
@@ -798,14 +830,33 @@ async function fetchRemoteHostsAndMembers(
         ])
 
         // Orca reports the remote bot's folder when the sidebar selection changes.
+        const layouts = remoteProjectTabs(hostInfo.id)
+        type RemoteAgent = {
+          lastAssistantMessage?: string
+          orcaSessionId?: string
+          paneKey?: string
+          terminalId?: string
+          agent?: string
+          state: Parameters<typeof mapAgentState>[0]
+          updatedAt?: number
+          title?: string
+        }
+        const agentsByWorkspace = new Map<string, Map<string, RemoteAgent>>()
         const folders = new Map<string, Set<string>>()
         if (agentRes.status === 'fulfilled') {
           try {
             for (const a of JSON.parse(agentRes.value).result?.agents ?? []) {
-              if (!a.workspace || !a.worktreeId?.startsWith('folder:')) continue
-              const ids = folders.get(a.workspace) ?? new Set<string>()
-              ids.add(a.worktreeId)
-              folders.set(a.workspace, ids)
+              if (!a.worktreeId) continue
+              if (a.worktreeId.startsWith('folder:') && a.workspace) {
+                const ids = folders.get(a.workspace) ?? new Set<string>()
+                ids.add(a.worktreeId)
+                folders.set(a.workspace, ids)
+              }
+              const key = a.orcaSessionId || a.terminalId || a.paneKey
+              if (!key) continue
+              const agents = agentsByWorkspace.get(a.worktreeId) ?? new Map<string, RemoteAgent>()
+              agents.set(key, a)
+              agentsByWorkspace.set(a.worktreeId, agents)
             }
           } catch {
             // Keep the island available if the remote agent list is unavailable.
@@ -838,7 +889,7 @@ async function fetchRemoteHostsAndMembers(
               for (const wt of worktrees) {
                 const name = (wt.displayName || remoteBaseName(wt.path) || 'project').trim()
                 const branch = wt.branch ? wt.branch.replace(/^refs\/heads\//, '') : null
-                hostMembers.push({
+                const project: OfficeMember = {
                   id: `remote:${hostInfo.id}:${wt.id}`,
                   name,
                   workspaceId: String(wt.id),
@@ -870,9 +921,30 @@ async function fetchRemoteHostsAndMembers(
                   hostId: hostInfo.id,
                   hostName: hostInfo.name,
                   isRemote: true
-                })
+                }
+                const agents = agentsByWorkspace.get(project.workspaceId) ?? new Map<string, RemoteAgent>()
+                const tabs = new Map((layouts[project.workspaceId]?.tabs ?? [])
+                  .filter(t => t.kind === 'agent-session' && t.entityId).map(t => [t.entityId, t]))
+                const keys = new Set([...tabs.keys(), ...agents.keys()])
+                if (!keys.size) hostMembers.push(project)
+                for (const key of keys) {
+                  const tab = tabs.get(key)
+                  const agent = agents.get(key)
+                  const kind = agent?.agent || tab?.agentSessionAgent || ''
+                  const label = kind.charAt(0).toUpperCase() + kind.slice(1)
+                  const member: OfficeMember = {
+                    ...project, id: `${project.id}:${key}`, kind: 'agent', agentKind: kind || null,
+                    orcaSessionId: agent?.orcaSessionId || tab?.entityId || null,
+                    state: agent ? mapAgentState(agent.state) : 'idle',
+                    rawState: agent?.state || 'idle',
+                    taskTitle: tab?.customTitle || agent?.title || (label ? label + ' Chat' : name),
+                    sinceAt: agent?.updatedAt ?? null, terminalCount: keys.size
+                  }
+                  projectHints.set(member, normalizeHint(agent?.lastAssistantMessage || ''))
+                  hostMembers.push(member)
+                }
               }
-              hostInfo.projectCount = hostMembers.length
+              hostInfo.projectCount = worktrees.length
             }
           } catch {
             // ignore parse error
@@ -900,8 +972,9 @@ async function fetchRemoteHostsAndMembers(
                 const bid = String(b.id).toLowerCase()
                 hostBotIds.push(bid)
                 const ids = folders.get(b.name)
-                hostMembers.push({
-                  remoteFolderId: ids?.size === 1 ? [...ids][0] : undefined,
+                const remoteFolderId = ids?.size === 1 ? [...ids][0] : undefined
+                const bot: OfficeMember = {
+                  remoteFolderId,
                   id: `remote-bot:${hostInfo.id}:${bid}`,
                   name: String(b.name),
                   workspaceId: `remote-bot:${hostInfo.id}:${bid}`,
@@ -933,7 +1006,25 @@ async function fetchRemoteHostsAndMembers(
                   hostId: hostInfo.id,
                   hostName: hostInfo.name,
                   isRemote: true
-                })
+                }
+                const agents = remoteFolderId && agentsByWorkspace.get(remoteFolderId)
+                if (!agents || !agents.size) {
+                  hostMembers.push(bot)
+                  continue
+                }
+                for (const [key, agent] of agents) {
+                  hostMembers.push({
+                    ...bot,
+                    id: `${bot.id}:${key}`,
+                    agentKind: agent.agent || bot.agentKind,
+                    orcaSessionId: agent.orcaSessionId || null,
+                    state: mapAgentState(agent.state),
+                    rawState: agent.state || 'idle',
+                    taskTitle: agent.title?.trim() || bot.taskTitle,
+                    sinceAt: agent.updatedAt ?? null,
+                    terminalCount: agents.size
+                  })
+                }
               }
             }
           } catch {
@@ -1105,26 +1196,90 @@ function canonicalSeatKey(
 // the active Orca window, never a similarly named sidebar entry or chat text.
 let focusGeneration = 0
 // Remote --focus targets the other Mac. Select the host-qualified row here.
-async function focusRemoteBot(member: OfficeMember, generation: number) {
-  const options = ['--app', 'com.stablyai.orca', '--no-screenshot', '--json']
-  const state = JSON.parse(await runOrca(['computer', 'get-app-state', ...options]))
-  const tree: string = state.result?.snapshot?.treeText || ''
-  const rows = tree.split(/^[ \t]*\d+ container\s*$/m)
-  const matches: string[] = []
-  for (const row of rows) {
-    const name = row.match(/^\s*(\d+) text (.+)$/m)
-    if (name?.[2] !== member.name) continue
-    const host = row.match(/^\s*\d+ image (.+)$/m)?.[1]
-    if (host === `在 ${member.hostName} 上运行` || host === `Running on ${member.hostName}`) {
-      matches.push(name[1])
-    }
-  }
-  if (matches.length !== 1 || generation !== focusGeneration) return false
-  const click = await runOrca(['computer', 'click', ...options, '--element-index', matches[0]])
-  return JSON.parse(click).ok === true
+const axOptions = ['--app', 'com.stablyai.orca', '--no-screenshot', '--json']
+async function remoteChatView(members: OfficeMember[]) {
+  const bot = members[0]
+  const [list, state] = await Promise.all([
+    runOrca(['bot', 'chats', '--bot', bot.project, '--environment', bot.hostId!, '--json']),
+    runOrca(['computer', 'get-app-state', ...axOptions])
+  ])
+  const tree: string = JSON.parse(state).result?.snapshot?.treeText || ''
+  const tabs = [...tree.matchAll(/^\s*(\d+) sortable (.+)$/gm)]
+  // Limit comparison to the conversation, excluding sidebar previews and tab titles.
+  const body = tree.split(/\d+ container (?:对话|Conversation|会話)\n/)[1] || ''
+  const texts = [...body.matchAll(/^\s*\d+ text (.+)$/gm)].map(m => m[1].trim())
+  const chats: {id:string; title:string; home:boolean; lastAsked?:string; lastSaid?:string}[] =
+    JSON.parse(list).result?.chats ?? []
+  return members.map(member => {
+    const chat = chats.find(c => c.id === member.orcaSessionId)
+    const labels = chat?.home ? ['主聊天', 'Main chat', 'メインチャット'] : [chat?.title]
+    const hits = tabs.filter(t => labels.some(label => label && t[2].startsWith(label + ', ')))
+    const visible = !!chat && hits.length === 1 && texts.some(text =>
+      text === chat.lastAsked?.trim() || (text.length >= 12 && chat.lastSaid?.startsWith(text.slice(0, 32))))
+    return { member, index: hits.length === 1 ? hits[0][1] : undefined, visible }
+  })
 }
 
-async function focusChatTab(orca: OrcaWorkerApi, workspaceId: string, title: string, generation: number) {
+async function focusRemoteBot(orca: OrcaWorkerApi, member: OfficeMember, generation: number) {
+  const options = ['--app', 'com.stablyai.orca', '--no-screenshot', '--json']
+  const current = await orca.host.call('workspace.readContext', {})
+  if (!member.remoteFolderId || current?.workspaceId !== member.remoteFolderId) {
+    const state = JSON.parse(await runOrca(['computer', 'get-app-state', ...options]))
+    const tree: string = state.result?.snapshot?.treeText || ''
+    const rows = tree.split(/^[ \t]*\d+ container\s*$/m)
+    const matches: string[] = []
+    for (const row of rows) {
+      const name = row.match(/^\s*(\d+) text (.+)$/m)
+      if (name?.[2] !== member.name) continue
+      const host = row.match(/^\s*\d+ image (.+)$/m)?.[1]
+      if (host === `在 ${member.hostName} 上运行` || host === `Running on ${member.hostName}`) {
+        matches.push(name[1])
+      }
+    }
+    if (matches.length !== 1 || generation !== focusGeneration) return false
+    const click = await runOrca(['computer', 'click', ...options, '--element-index', matches[0]])
+    if (!JSON.parse(click).ok) return false
+  }
+  if (!member.orcaSessionId) return true
+  const [target] = await remoteChatView([member])
+  const ctx = await orca.host.call('workspace.readContext', {})
+  if (!target.index || ctx?.workspaceId !== member.remoteFolderId || generation !== focusGeneration) return false
+  const result = await runOrca(['computer', 'click', ...options, '--element-index', target.index])
+  return JSON.parse(result).ok === true
+}
+
+async function enterRemoteProject(orca: OrcaWorkerApi, target: OfficeMember, generation: number) {
+  const state = JSON.parse(await runOrca(['computer', 'get-app-state', ...axOptions]))
+  const tree: string = state.result?.snapshot?.treeText || ''
+  const lines = tree.split('\n')
+  const rows = lines.filter((line, i) => {
+    const label = line.match(/^\s*\d+ container, Text: (.+)$/)?.[1]
+    if (!label || !(label === target.workspaceName || label.startsWith(target.workspaceName + ' '))) return false
+    return lines.slice(i + 1, i + 4).some(l => l.trim().replace(/^\d+ text /, '') === target.hostName)
+  })
+  if (rows.length !== 1 || generation !== focusGeneration) return false
+  const index = rows[0].trim().split(' ')[0]
+  const click = await runOrca(['computer', 'click', ...axOptions, '--element-index', index])
+  if (!JSON.parse(click).ok) return false
+  for (let i = 0; i < 8 && generation === focusGeneration; i++) {
+    const ctx = await orca.host.call('workspace.readContext', {})
+    if (ctx?.workspaceId === target.workspaceId) return true
+    await new Promise(resolve => setTimeout(resolve, 120))
+  }
+  return false
+}
+
+function remoteTabIndex(target: OfficeMember, peers: OfficeMember[], count: number) {
+  const layout = remoteProjectTabs(target.hostId!)[target.workspaceId]
+  if (layout?.groups?.length !== 1) return -1
+  const same = peers.filter(m => m.hostId === target.hostId && m.workspaceId === target.workspaceId &&
+    m.taskTitle === target.taskTitle)
+  const ordered = layout.groups[0].tabIds.map(id => layout.tabs?.find(tab => tab.id === id)?.entityId)
+    .filter(id => id && same.some(m => m.orcaSessionId === id))
+  return ordered.length === count && same.length === count ? ordered.indexOf(target.orcaSessionId ?? '') : -1
+}
+
+async function focusChatTab(orca: OrcaWorkerApi, workspaceId: string, title: string, generation: number, remote?: { target: OfficeMember; peers: OfficeMember[] }) {
   const options = ['--app', 'com.stablyai.orca', '--no-screenshot', '--json']
   for (let attempt = 0; attempt < 2; attempt++) {
     if (generation !== focusGeneration) return false
@@ -1135,11 +1290,16 @@ async function focusChatTab(orca: OrcaWorkerApi, workspaceId: string, title: str
         label === `${title} ${close} ${title}`
       )
     )
-    if (matches.length > 1) return false
     if (!matches.length) continue
+    let index = 0
+    if (matches.length > 1) {
+      if (!remote) return false
+      index = remoteTabIndex(remote.target, remote.peers, matches.length)
+      if (index < 0) return false
+    }
     const context = await orca.host.call('workspace.readContext', {})
     if (generation !== focusGeneration || context?.workspaceId !== workspaceId) return false
-    const click = await runOrca(['computer', 'click', ...options, '--element-index', matches[0][1]])
+    const click = await runOrca(['computer', 'click', ...options, '--element-index', matches[index][1]])
     return JSON.parse(click).ok === true
   }
   return false
@@ -1394,15 +1554,32 @@ async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): P
       const bid = rm.id.split(':')[2] || ''
       if (bid && existingRemoteBotIds.has(bid)) continue
     }
-    members.push({ ...rm })
+    const copy = { ...rm }
+    members.push(copy)
+    if (!rm.isBot) projectHints.set(copy, projectHints.get(rm) || '')
   }
 
+  let focusedMemberId: string | undefined
   // Preserve synthetic member IDs for layout and reverse navigation.
   if (focusedWorkspaceId?.startsWith('folder:') && !members.some(m => m.focused)) {
     const matches = members.filter(m => m.remoteFolderId === focusedWorkspaceId)
-    if (matches.length === 1) {
+    if (matches.length && matches.every(m => m.workspaceId === matches[0].workspaceId)) {
       focusedWorkspaceId = matches[0].workspaceId
-      matches[0].focused = true
+      const visible = matches.length === 1 ? matches : (await remoteChatView(matches).catch(() => []))
+        .filter(row => row.visible).map(row => row.member)
+      if (visible.length === 1) {
+        visible[0].focused = true
+        focusedMemberId = visible[0].id
+      }
+    }
+  }
+
+  const projects = members.filter(m => m.isRemote && !m.isBot && m.workspaceId === focusedWorkspaceId)
+  if (projects.length) {
+    const active = await activeRemoteProjectMember(projects).catch(() => undefined)
+    if (active) {
+      active.focused = true
+      focusedMemberId = active.id
     }
   }
 
@@ -1506,6 +1683,7 @@ async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): P
   return {
     members,
     commandLinks,
+    ...(focusedMemberId ? { focusedMemberId } : {}),
     focusedWorkspaceId,
     remoteHosts: remoteData.hosts,
     updatedAt: now,
@@ -1552,10 +1730,24 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('office.focus', async (input) => {
     const req = (input ?? {}) as { workspaceId?: string; terminalId?: string | null; orcaSessionId?: string }
     const generation = ++focusGeneration
+    const { memberId, hostId } = req as { memberId?: string; hostId?: string }
+    if (hostId && memberId?.startsWith('remote:')) {
+      const remote = await fetchRemoteHostsAndMembers(false)
+      const target = remote.members.find(m => m.id === memberId && m.hostId === hostId && !m.isBot)
+      if (!target || generation !== focusGeneration) return { ok: false, mode: 'missing' }
+      const context = await orca.host.call('workspace.readContext', {})
+      if (context?.workspaceId !== target.workspaceId) {
+        if (!await enterRemoteProject(orca, target, generation)) return { ok: false, mode: 'remote-project' }
+      }
+      const ok = target.kind === 'agent'
+        ? await focusChatTab(orca, target.workspaceId, target.taskTitle, generation, { target, peers: remote.members })
+        : (await orca.host.call('workspace.readContext', {}))?.workspaceId === target.workspaceId
+      return { ok, mode: 'remote-project' }
+    }
     if (req.workspaceId?.startsWith('remote-bot:')) {
-      const snapshot = await buildSnapshot(orca)
-      const bot = snapshot.members.find(m => m.isRemote && m.isBot && m.workspaceId === req.workspaceId)
-      return { ok: !!bot && await focusRemoteBot(bot, generation), mode: 'remote-bot' }
+      const snapshot = await fetchRemoteHostsAndMembers(false)
+      const bot = snapshot.members.find(m => m.isRemote && m.isBot && m.workspaceId === req.workspaceId && (!req.orcaSessionId || m.orcaSessionId === req.orcaSessionId))
+      return { ok: !!bot && await focusRemoteBot(orca, bot, generation), mode: 'remote-bot' }
     }
     if (req.terminalId && orca.host.has('terminal.focus')) {
       try {
