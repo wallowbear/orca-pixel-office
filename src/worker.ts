@@ -441,6 +441,7 @@ export interface OfficeMember {
   hostId?: string | null
   hostName?: string | null
   isRemote?: boolean
+  remoteFolderId?: string
 }
 
 export interface RemoteHostInfo {
@@ -790,10 +791,26 @@ async function fetchRemoteHostsAndMembers(
         }
         const hostMembers: OfficeMember[] = []
         const hostBotIds: string[] = []
-        const [wtRes, botRes] = await Promise.allSettled([
+        const [wtRes, botRes, agentRes] = await Promise.allSettled([
           runOrca(['worktree', 'list', '--environment', hostInfo.name, '--json'], 6000),
-          runOrca(['bot', 'list', '--environment', hostInfo.name, '--json'], 6000)
+          runOrca(['bot', 'list', '--environment', hostInfo.name, '--json'], 6000),
+          runOrca(['agent', 'list', '--environment', hostInfo.name, '--json'], 6000)
         ])
+
+        // Orca reports the remote bot's folder when the sidebar selection changes.
+        const folders = new Map<string, Set<string>>()
+        if (agentRes.status === 'fulfilled') {
+          try {
+            for (const a of JSON.parse(agentRes.value).result?.agents ?? []) {
+              if (!a.workspace || !a.worktreeId?.startsWith('folder:')) continue
+              const ids = folders.get(a.workspace) ?? new Set<string>()
+              ids.add(a.worktreeId)
+              folders.set(a.workspace, ids)
+            }
+          } catch {
+            // Keep the island available if the remote agent list is unavailable.
+          }
+        }
 
         if (wtRes.status === 'fulfilled') {
           try {
@@ -882,7 +899,9 @@ async function fetchRemoteHostsAndMembers(
                 if (!b || !b.id || !b.name) continue
                 const bid = String(b.id).toLowerCase()
                 hostBotIds.push(bid)
+                const ids = folders.get(b.name)
                 hostMembers.push({
+                  remoteFolderId: ids?.size === 1 ? [...ids][0] : undefined,
                   id: `remote-bot:${hostInfo.id}:${bid}`,
                   name: String(b.name),
                   workspaceId: `remote-bot:${hostInfo.id}:${bid}`,
@@ -1085,6 +1104,26 @@ function canonicalSeatKey(
 // Structured project chats have no terminal handle. Match only a unique tab in
 // the active Orca window, never a similarly named sidebar entry or chat text.
 let focusGeneration = 0
+// Remote --focus targets the other Mac. Select the host-qualified row here.
+async function focusRemoteBot(member: OfficeMember, generation: number) {
+  const options = ['--app', 'com.stablyai.orca', '--no-screenshot', '--json']
+  const state = JSON.parse(await runOrca(['computer', 'get-app-state', ...options]))
+  const tree: string = state.result?.snapshot?.treeText || ''
+  const rows = tree.split(/^[ \t]*\d+ container\s*$/m)
+  const matches: string[] = []
+  for (const row of rows) {
+    const name = row.match(/^\s*(\d+) text (.+)$/m)
+    if (name?.[2] !== member.name) continue
+    const host = row.match(/^\s*\d+ image (.+)$/m)?.[1]
+    if (host === `在 ${member.hostName} 上运行` || host === `Running on ${member.hostName}`) {
+      matches.push(name[1])
+    }
+  }
+  if (matches.length !== 1 || generation !== focusGeneration) return false
+  const click = await runOrca(['computer', 'click', ...options, '--element-index', matches[0]])
+  return JSON.parse(click).ok === true
+}
+
 async function focusChatTab(orca: OrcaWorkerApi, workspaceId: string, title: string, generation: number) {
   const options = ['--app', 'com.stablyai.orca', '--no-screenshot', '--json']
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -1355,7 +1394,16 @@ async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): P
       const bid = rm.id.split(':')[2] || ''
       if (bid && existingRemoteBotIds.has(bid)) continue
     }
-    members.push(rm)
+    members.push({ ...rm })
+  }
+
+  // Preserve synthetic member IDs for layout and reverse navigation.
+  if (focusedWorkspaceId?.startsWith('folder:') && !members.some(m => m.focused)) {
+    const matches = members.filter(m => m.remoteFolderId === focusedWorkspaceId)
+    if (matches.length === 1) {
+      focusedWorkspaceId = matches[0].workspaceId
+      matches[0].focused = true
+    }
   }
 
   // Resolve parentId for subagents so frontend can inherit the root main agent's color
@@ -1504,6 +1552,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('office.focus', async (input) => {
     const req = (input ?? {}) as { workspaceId?: string; terminalId?: string | null; orcaSessionId?: string }
     const generation = ++focusGeneration
+    if (req.workspaceId?.startsWith('remote-bot:')) {
+      const snapshot = await buildSnapshot(orca)
+      const bot = snapshot.members.find(m => m.isRemote && m.isBot && m.workspaceId === req.workspaceId)
+      return { ok: !!bot && await focusRemoteBot(bot, generation), mode: 'remote-bot' }
+    }
     if (req.terminalId && orca.host.has('terminal.focus')) {
       try {
         const res = await orca.host.call('terminal.focus', { terminalId: req.terminalId })
