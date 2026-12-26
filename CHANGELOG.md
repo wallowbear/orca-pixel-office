@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.25 - 2026-12-26
+
+- **Layout:** Rearranging seats groups agents by room and distributes rooms evenly across each platform. Platforms move only when they overlap.
+- **布局：** 重排时按区块连续排座，根据大地块宽高均匀分布区块。仅在大地块重叠时调整位置。
+- **レイアウト：** 再配置時に部屋ごとに座席を詰め、区画の幅と高さに合わせて部屋を均等に配置します。区画は重なる場合のみ移動します。
+
 ## 0.2.24 - 2026-12-26
 
 - **Remote hosts:** Each host has separate Bot and Project islands with 12 floor colors. Remote characters follow open sessions. On macOS, two-way focus uses Orca’s visible tabs and requires Accessibility permission.
