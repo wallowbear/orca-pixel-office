@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.27 - 2026-12-28
+
+- **Machine selection:** Fixed an error when reselecting remote machines. Approve the plugin’s own storage permission (`storage:own`) to save your choices across reloads.
+- **机器选择：** 修复取消勾选远端机器后无法重新勾选的问题。升级时请允许插件使用自身存储（`storage:own`），以便重载后保留选择。
+- **端末の選択：** リモート端末の選択を解除すると再選択できなくなる問題を修正しました。再読み込み後も選択を保持するには、更新時にプラグイン専用のストレージ権限（`storage:own`）を許可してください。
+
 ## 0.2.26 - 2026-12-28
 
 - **Machine selection:** Pixel Office reads only this computer by default. Select remote environments in the compact toolbar to enable polling. Your choices are saved.
