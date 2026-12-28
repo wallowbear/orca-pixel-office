@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.26 - 2026-12-28
+
+- **Machine selection:** Pixel Office reads only this computer by default. Select remote environments in the compact toolbar to enable polling. Your choices are saved.
+- **机器选择：** 默认只读取本机。可在顶部工具栏逐台勾选远端环境，取消勾选后停止轮询。插件会记住选择。工具栏已精简，隐藏仅配置 SSH 的主机。
+- **端末の選択：** 初期設定ではこの端末のみを読み込みます。上部のツールバーでリモート環境ごとに自動更新を切り替えられます。選択内容は保存されます。
+
 ## 0.2.25 - 2026-12-26
 
 - **Layout:** Rearranging seats groups agents by room and distributes rooms evenly across each platform. Platforms move only when they overlap.

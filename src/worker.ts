@@ -722,6 +722,30 @@ export interface OfficeSnapshot {
 }
 
 const REMOTE_HOSTS_CACHE_TTL_MS = 5000 // Refresh on the next 6s panel poll.
+const MACHINE_KEY = 'pixel-office.enabledHostIds'
+let enabledMachines: Set<string> | undefined
+
+async function readMachines(orca: OrcaWorkerApi) {
+  if (enabledMachines) return enabledMachines
+  try {
+    const { value } = await orca.host.call('storage.get', { key: MACHINE_KEY })
+    enabledMachines ??= new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
+    return enabledMachines
+  } catch {
+    // Fail closed and retry storage on the next request.
+    return new Set<string>()
+  }
+}
+
+async function listMachines() {
+  type Machine = { id: string; name: string; kind: string; platform?: string; selector?: string }
+  const raw = await runOrca(['host', 'list', '--json'], 6000)
+  const machines: Machine[] = JSON.parse(raw).result.hosts
+  return {
+    hosts: machines.filter(h => h.kind === 'environment' && h.id && h.name)
+  }
+}
+
 let remoteHostsCache: {
   at: number
   hosts: RemoteHostInfo[]
@@ -776,12 +800,15 @@ async function activeRemoteProjectMember(group: OfficeMember[]) {
 }
 
 async function fetchRemoteHostsAndMembers(
-  force = false
+  orca: OrcaWorkerApi, force = false
 ): Promise<{
   hosts: RemoteHostInfo[]
   members: OfficeMember[]
   botHostById: Map<string, { id: string; name: string }>
 }> {
+  const enabled = await readMachines(orca)
+  const empty = { hosts: [], members: [], botHostById: new Map<string, { id: string; name: string }>() }
+  if (!enabled.size) return empty
   const now = Date.now()
   if (!force && remoteHostsCache && now - remoteHostsCache.at < REMOTE_HOSTS_CACHE_TTL_MS) {
     return {
@@ -794,24 +821,10 @@ async function fetchRemoteHostsAndMembers(
   const remoteMembers: OfficeMember[] = []
   const botHostById = new Map<string, { id: string; name: string }>()
   try {
-    const raw = await runOrca(['host', 'list', '--json'], 6000)
-    const parsed = JSON.parse(raw) as {
-      ok?: boolean
-      result?: {
-        hosts?: Array<{
-          kind?: string
-          name?: string
-          id?: string
-          platform?: string
-          selector?: string
-        }>
-      }
-    }
-    const envHosts = (parsed.result?.hosts ?? []).filter(
-      (h) => h.kind === 'environment' && h.id && h.name
-    )
+    const { hosts: envHosts } = await listMachines()
+    if (enabled !== enabledMachines) return empty
     const settled = await Promise.all(
-      envHosts.map(async (h) => {
+      envHosts.filter(h => enabled.has(h.id)).map(async (h) => {
         const hostInfo: RemoteHostInfo = {
           id: String(h.id),
           name: String(h.name),
@@ -1045,6 +1058,7 @@ async function fetchRemoteHostsAndMembers(
   } catch {
     // ignore if `orca host list` is unavailable
   }
+  if (enabled !== enabledMachines) return empty
   remoteHostsCache = { at: now, hosts, members: remoteMembers, botHostById }
   return { hosts, members: remoteMembers, botHostById }
 }
@@ -1318,7 +1332,7 @@ async function buildSnapshot(orca: OrcaWorkerApi, opts?: { force?: boolean }): P
   const [listResult, psTitles, remoteData] = await Promise.all([
     orca.host.call('workspace.list', { includeStatus: true }),
     fetchWorktreePsTitles(force),
-    fetchRemoteHostsAndMembers(force)
+    fetchRemoteHostsAndMembers(orca, force)
   ])
   const workspaces = listResult.workspaces ?? []
   const members: OfficeMember[] = []
@@ -1715,6 +1729,21 @@ export default function activate(orca: OrcaWorkerApi): void {
     }, 250)
   }
 
+  orca.panels.handle('office.listMachines', async () => {
+    const [machines, enabled] = await Promise.all([listMachines(), readMachines(orca)])
+    return { ...machines, enabledHostIds: [...enabled] } as unknown as Record<string, never>
+  })
+
+  orca.panels.handle('office.setMachines', async input => {
+    const ids = (input as { enabledHostIds?: unknown })?.enabledHostIds
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) return { ok: false }
+    await orca.host.call('storage.set', { key: MACHINE_KEY, value: ids })
+    enabledMachines = new Set(ids)
+    remoteHostsCache = null
+    focusGeneration++
+    return { ok: true }
+  })
+
   orca.panels.handle('office.getSnapshot', async (input) => {
     const req = (input ?? {}) as { force?: boolean }
     return (await buildSnapshot(orca, { force: Boolean(req.force) })) as unknown as Record<string, never>
@@ -1732,7 +1761,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const generation = ++focusGeneration
     const { memberId, hostId } = req as { memberId?: string; hostId?: string }
     if (hostId && memberId?.startsWith('remote:')) {
-      const remote = await fetchRemoteHostsAndMembers(false)
+      const remote = await fetchRemoteHostsAndMembers(orca)
       const target = remote.members.find(m => m.id === memberId && m.hostId === hostId && !m.isBot)
       if (!target || generation !== focusGeneration) return { ok: false, mode: 'missing' }
       const context = await orca.host.call('workspace.readContext', {})
@@ -1745,7 +1774,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { ok, mode: 'remote-project' }
     }
     if (req.workspaceId?.startsWith('remote-bot:')) {
-      const snapshot = await fetchRemoteHostsAndMembers(false)
+      const snapshot = await fetchRemoteHostsAndMembers(orca)
       const bot = snapshot.members.find(m => m.isRemote && m.isBot && m.workspaceId === req.workspaceId && (!req.orcaSessionId || m.orcaSessionId === req.orcaSessionId))
       return { ok: !!bot && await focusRemoteBot(orca, bot, generation), mode: 'remote-bot' }
     }

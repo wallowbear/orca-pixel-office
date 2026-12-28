@@ -85,39 +85,25 @@
         z-index: 10;
       }
 
+      #machines {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px 12px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      #machines label { display: inline-flex; align-items: center; gap: 4px; }
+      #machines input { margin: 0; accent-color: var(--accent); }
+      #machines label:has(:checked) { color: var(--fg); font-weight: 600; }
+      #machines label:has(:enabled), #machines input:enabled { cursor: pointer; }
+
       .topbar-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-      }
-
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-weight: 700;
-        font-size: 13px;
-        letter-spacing: 0.3px;
-      }
-
-      .tag-25d {
-        font-size: 9px;
-        padding: 1px 4px;
-        border-radius: 3px;
-        background: rgba(110, 146, 184, 0.16);
-        color: var(--accent);
-        border: 1px solid rgba(110, 146, 184, 0.3);
-        font-weight: 700;
-      }
-
-      .live-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 1px;
-        background: var(--working);
-        box-shadow: 0 0 6px var(--working);
-        animation: pulse 2.2s infinite;
       }
 
       @keyframes pulse {
@@ -131,6 +117,8 @@
       }
 
       .actions {
+        margin-left: auto;
+        flex-wrap: wrap;
         display: flex;
         align-items: center;
         gap: 5px;
@@ -1347,11 +1335,7 @@
     <div class="app">
       <div class="topbar">
         <div class="topbar-row">
-          <div class="brand">
-            <span class="live-dot" id="liveDot"></span>
-            <span id="brandTitle">Pixel Office</span>
-            <span class="tag-25d">2.5D</span>
-          </div>
+          <div id="machines"></div>
           <div class="actions">
             <span class="updated-at" id="updatedAt">Loading...</span>
             <button class="icon-btn" id="lockLayoutBtn" title="Locked: click to unlock dragging">
@@ -1649,11 +1633,13 @@
           en: {
             htmlLang: 'en',
             pageTitle: 'Pixel Office 2.5D',
-            brandTitle: 'Pixel Office',
             loading: 'Loading...',
             lockUnlockedTitle:
               'Unlocked: drag agents, signposts, rooms, platforms & resize (click to lock)',
             lockLockedTitle: 'Locked: click to unlock dragging agents, signposts, rooms & platforms',
+            localMachine: 'This Mac',
+            remoteRead: 'Check to read this remote machine. Uncheck to stop polling.',
+            machineError: 'Machine settings unavailable. Click Refresh to retry.',
             resetLayoutTitle: 'Rearrange agents, rooms and platforms',
             langSelectTitle: 'Language',
             themeToggleTitle: 'Switch theme (Warm Studio / Cozy Night)',
@@ -1785,10 +1771,12 @@
           zh: {
             htmlLang: 'zh-CN',
             pageTitle: '像素小办公室 2.5D',
-            brandTitle: '像素小办公室',
             loading: '加载中...',
             lockUnlockedTitle: '已解锁：可拖动小人、立牌、范围框、大板块及调宽高（点击锁定）',
             lockLockedTitle: '已锁定：点击解锁自由拖动小人、立牌、范围框与大板块',
+            localMachine: '本机',
+            remoteRead: '勾选后读取这台远端机器，取消勾选后停止轮询',
+            machineError: '机器设置失败，请点击刷新重试',
             resetLayoutTitle: '重排人物、区块和大地块',
             langSelectTitle: '切换语言',
             themeToggleTitle: '切换主题（暖木白天 / 深夜工作室）',
@@ -1920,12 +1908,14 @@
           ja: {
             htmlLang: 'ja',
             pageTitle: 'ピクセルオフィス 2.5D',
-            brandTitle: 'ピクセルオフィス',
             loading: '読み込み中...',
             lockUnlockedTitle:
               'ロック解除中：エージェント・立て札・エリア・区画の移動とサイズ変更が可能（クリックでロック）',
             lockLockedTitle:
               'ロック中：クリックでエージェント・立て札・エリア・区画の自由移動を解除',
+            localMachine: 'この端末',
+            remoteRead: 'チェックするとリモート端末を読み込み、外すと停止します',
+            machineError: '端末設定に失敗しました。更新してください',
             resetLayoutTitle: 'エージェント・部屋・区画を再配置',
             langSelectTitle: '言語を切り替え',
             themeToggleTitle: 'テーマ切替（ウォームスタジオ / コージーナイト）',
@@ -3167,6 +3157,73 @@
         }
         updateLockButton()
 
+        const machineBar = document.getElementById('machines')
+        let machines = []
+        let enabledHosts = new Set()
+        let machineBusy = false
+        let machineVersion = 0
+        let machineError = false
+        let machineSettingsLoaded = false
+
+        function renderMachines() {
+          machineBar.replaceChildren()
+          const add = (name, checked, locked, title) => {
+            const label = document.createElement('label')
+            const box = document.createElement('input')
+            box.type = 'checkbox'
+            box.checked = checked
+            box.disabled = locked || machineBusy
+            label.title = title
+            label.append(box, name)
+            machineBar.append(label)
+            return box
+          }
+          add(t('localMachine'), true, true, t('localMachine'))
+          for (const host of machines) {
+            const box = add(host.name, enabledHosts.has(host.id), false, t('remoteRead'))
+            box.addEventListener('change', async () => {
+              const next = new Set(enabledHosts)
+              if (box.checked) next.add(host.id)
+              else next.delete(host.id)
+              machineBusy = true
+              machineVersion++
+              renderMachines()
+              try {
+                const result = await orca.plugin.request('office.setMachines', { enabledHostIds: [...next] })
+                if (!result?.ok) throw Error()
+                enabledHosts = next
+                machineError = false
+              } catch {
+                machineError = true
+              } finally {
+                machineBusy = false
+                machineVersion++
+                renderMachines()
+                void fetchSnapshot({ force: true })
+              }
+            })
+          }
+          if (machineError) machineBar.append(t('machineError'))
+        }
+
+        async function loadMachines() {
+          if (!window.orca?.plugin?.request || machineBusy) return
+          const version = ++machineVersion
+          try {
+            const result = await orca.plugin.request('office.listMachines')
+            if (version !== machineVersion) return
+            if (!Array.isArray(result?.hosts) || !Array.isArray(result.enabledHostIds)) throw Error()
+            machines = result.hosts
+            enabledHosts = new Set(result.enabledHostIds)
+            machineSettingsLoaded = true
+            machineError = false
+          } catch {
+            if (version !== machineVersion) return
+            machineError = true
+          }
+          renderMachines()
+        }
+
         function applyLocale(locale) {
           currentLocale = I18N[locale] ? locale : 'en'
           try {
@@ -3174,6 +3231,7 @@
           } catch {
             // ignore storage errors
           }
+          renderMachines()
           document.documentElement.lang = t('htmlLang')
           document.title = t('pageTitle')
           if (langSelect) {
@@ -3185,7 +3243,6 @@
             const el = document.getElementById(id)
             if (el) el.textContent = text
           }
-          setElText('brandTitle', t('brandTitle'))
           setElText('filterLabelAll', t('filterAll'))
           setElText('filterLabelWorking', t('filterWorking'))
           setElText('filterLabelNeedsYou', t('filterNeedsYou'))
@@ -6384,6 +6441,10 @@
         }
 
         function applySnapshot(data) {
+          // Ignore a slow response from before the user switched a host off.
+          if (machineBusy) return
+          if (machineSettingsLoaded && (data.remoteHosts?.some(h => !enabledHosts.has(h.id)) ||
+              data.members.some(m => m.isRemote && !enabledHosts.has(m.hostId)))) return
           const previousTab = snapshot.focusedMemberId
           snapshot = data
           hasLoadedSnapshot = true
@@ -6427,6 +6488,7 @@
         }
 
         async function fetchSnapshot(opts) {
+          const version = machineVersion
           try {
             if (window.orca && orca.plugin && typeof orca.plugin.request === 'function') {
               const force = Boolean(opts && opts.force)
@@ -6434,13 +6496,14 @@
                 'office.getSnapshot',
                 force ? { force: true } : undefined
               )
+              if (version !== machineVersion) return
               if (data && Array.isArray(data.members)) {
                 showError('')
                 applySnapshot(data)
               }
             }
           } catch (err) {
-            showError(t('errorFetch', err?.message || String(err)))
+            if (version === machineVersion) showError(t('errorFetch', err?.message || String(err)))
           }
         }
 
@@ -7591,6 +7654,7 @@
         }
 
         refreshBtn.addEventListener('click', () => {
+          void loadMachines()
           void fetchSnapshot({ force: true })
         })
 
@@ -7604,6 +7668,8 @@
         }
 
         // Initial load + periodic refresh
+        // Machine controls must not wait for a remote snapshot.
+        void loadMachines()
         void fetchSnapshot()
         setInterval(() => {
           void fetchSnapshot()
