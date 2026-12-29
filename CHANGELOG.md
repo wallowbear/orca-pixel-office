@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.28 - 2026-12-29
+
+- **Floor color:** Custom floor colors are no longer darkened in night mode and now match the selected color directly.
+- **地板配色：** 移除夜间模式下对自定义地板颜色的压暗叠加，直接使用设置的颜色。
+- **床の色：** ナイトモードでカスタムの床の色を暗くしないようにし、設定した色をそのまま表示するようにしました。
+
 ## 0.2.27 - 2026-12-28
 
 - **Machine selection:** Fixed an error when reselecting remote machines. Approve the plugin’s own storage permission (`storage:own`) to save your choices across reloads.

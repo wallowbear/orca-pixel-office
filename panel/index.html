@@ -4845,10 +4845,8 @@
           const hex = floorColor(platform)
           if (hex === FLOOR_PRESETS[0]) return [T.floorA, T.floorB, T.slabL, T.slabR]
           const rgb = hex.slice(1).match(/../g).map(v => parseInt(v, 16))
-          const night = T === THEMES.night
-          const base = night ? rgb.map(v => 18 + v * 0.19 + (v - Math.max(...rgb)) * 0.55) : rgb
           return [1, 0.95, 0.86, 0.77].map(scale =>
-            'rgb(' + base.map(v => Math.max(0, Math.round(v * scale))).join(',') + ')')
+            'rgb(' + rgb.map(v => Math.max(0, Math.round(v * scale))).join(',') + ')')
         }
 
         function drawFloorPlatform(platform, T) {
