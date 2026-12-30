@@ -18,6 +18,12 @@
 
 主 Agent 与子 Agent 通过同色虚线连接，直观展示任务的父子关系。
 
+<p align="center">
+  <a href="https://github.com/wallowbear/orca-pixel-office">
+    <img src="./star-banner.zh-CN.svg" width="800" alt="给 orca-pixel-office 点个 GitHub Star" />
+  </a>
+</p>
+
 ## 安装已发布版本
 
 在 Orca 的插件设置中选择从 Git URL 安装，输入：

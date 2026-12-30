@@ -155,7 +155,168 @@
       .filters {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
         gap: 4px;
+      }
+
+      /* Compact GitHub Star mini button */
+      .star-pill {
+        position: relative;
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        border: 1px solid rgba(245, 158, 11, 0.34);
+        background: rgba(245, 158, 11, 0.08);
+        color: #fbbf24;
+        font-size: 11px;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        overflow: hidden;
+        white-space: nowrap;
+        transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.12s;
+      }
+      html.theme-warm .star-pill {
+        border-color: rgba(217, 119, 6, 0.32);
+        background: rgba(245, 158, 11, 0.1);
+        color: #b45309;
+      }
+      .star-pill::after {
+        content: '';
+        position: absolute;
+        top: -2px;
+        left: -40%;
+        width: 28%;
+        height: calc(100% + 4px);
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 255, 255, 0.42) 50%,
+          transparent 100%
+        );
+        transform: skewX(-22deg);
+        pointer-events: none;
+        animation: starPillSheen 5.5s ease-in-out infinite;
+      }
+      .star-pill:hover {
+        border-color: rgba(245, 158, 11, 0.7);
+        background: rgba(245, 158, 11, 0.18);
+        transform: translateY(-0.5px);
+      }
+      .star-pill:active {
+        transform: translateY(0.5px) scale(0.97);
+      }
+      .star-pill-icon {
+        position: relative;
+        width: 13px;
+        height: 13px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .star-pill-svg {
+        display: block;
+        width: 13px;
+        height: 13px;
+        overflow: visible;
+        animation: starPillWink 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      }
+      .star-pill:hover .star-pill-svg {
+        animation: none;
+        transform: scale(1.14) rotate(-6deg);
+      }
+      .star-pill-spark {
+        opacity: 0;
+        animation: starSparkPop 5.5s ease-out infinite;
+      }
+      .star-pill.is-celebrating {
+        border-color: rgba(245, 158, 11, 0.85);
+        background: rgba(245, 158, 11, 0.24);
+      }
+      .star-pill.is-celebrating .star-pill-svg {
+        animation: starClickPop 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .star-pill-burst {
+        position: fixed;
+        pointer-events: none;
+        z-index: 9999;
+        width: 3px;
+        height: 3px;
+        border-radius: 0;
+        animation: starMiniBurst 0.52s cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+      }
+      @keyframes starPillWink {
+        0%, 72%, 100% {
+          transform: translateY(0) scale(1) rotate(0deg);
+        }
+        76% {
+          transform: translateY(-0.5px) scale(0.9) rotate(-8deg);
+        }
+        80% {
+          transform: translateY(-1.5px) scale(1.24) rotate(7deg);
+        }
+        84% {
+          transform: translateY(0) scale(0.98) rotate(-3deg);
+        }
+        88% {
+          transform: translateY(0) scale(1.06) rotate(0deg);
+        }
+      }
+      @keyframes starSparkPop {
+        0%, 74%, 92%, 100% {
+          opacity: 0;
+        }
+        79%, 85% {
+          opacity: 1;
+        }
+      }
+      @keyframes starPillSheen {
+        0%, 72% {
+          left: -45%;
+          opacity: 0;
+        }
+        74% {
+          opacity: 0.9;
+        }
+        88%, 100% {
+          left: 135%;
+          opacity: 0;
+        }
+      }
+      @keyframes starClickPop {
+        0% {
+          transform: scale(0.82) rotate(-12deg);
+        }
+        45% {
+          transform: scale(1.38) rotate(10deg);
+        }
+        75% {
+          transform: scale(0.96) rotate(-4deg);
+        }
+        100% {
+          transform: scale(1) rotate(0deg);
+        }
+      }
+      @keyframes starMiniBurst {
+        0% {
+          opacity: 1;
+          transform: translate(0, 0) scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(var(--tx), var(--ty)) scale(0.35);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .star-pill::after,
+        .star-pill-svg,
+        .star-pill-spark {
+          animation: none !important;
+        }
       }
 
       .filter-btn {
@@ -1372,6 +1533,42 @@
           <button class="filter-btn" data-filter="idle">
             <span class="dot idle"></span><span id="filterLabelIdle">Idle</span> <span id="cnt-idle">0</span>
           </button>
+          <button
+            type="button"
+            class="star-pill"
+            id="githubStarBtn"
+            title="GitHub Star"
+            aria-label="GitHub Star"
+          >
+            <span class="star-pill-icon" aria-hidden="true">
+              <svg class="star-pill-svg" viewBox="0 0 11 11" width="13" height="13" shape-rendering="crispEdges">
+                <rect x="5" y="1" width="1" height="1" fill="#f59e0b"/>
+                <rect x="4" y="2" width="3" height="1" fill="#fbbf24"/>
+                <rect x="3" y="3" width="5" height="1" fill="#fbbf24"/>
+                <rect x="0" y="4" width="11" height="1" fill="#fbbf24"/>
+                <rect x="1" y="5" width="9" height="1" fill="#fbbf24"/>
+                <rect x="2" y="6" width="7" height="1" fill="#f59e0b"/>
+                <rect x="2" y="7" width="7" height="1" fill="#f59e0b"/>
+                <rect x="2" y="8" width="3" height="1" fill="#d97706"/>
+                <rect x="6" y="8" width="3" height="1" fill="#d97706"/>
+                <rect x="1" y="9" width="2" height="1" fill="#d97706"/>
+                <rect x="8" y="9" width="2" height="1" fill="#d97706"/>
+                <rect x="1" y="10" width="1" height="1" fill="#b45309"/>
+                <rect x="9" y="10" width="1" height="1" fill="#b45309"/>
+                <!-- Warm pixel specular highlight -->
+                <rect x="4" y="2" width="1" height="1" fill="#fef08a"/>
+                <rect x="3" y="3" width="2" height="1" fill="#fef08a"/>
+                <rect x="2" y="4" width="3" height="1" fill="#fef08a"/>
+                <rect x="3" y="5" width="2" height="1" fill="#fde68a"/>
+                <!-- Tiny corner sparkles during wink -->
+                <rect class="star-pill-spark" x="0" y="1" width="1" height="1" fill="#fb7185"/>
+                <rect class="star-pill-spark" x="10" y="1" width="1" height="1" fill="#38bdf8"/>
+                <rect class="star-pill-spark" x="0" y="8" width="1" height="1" fill="#34d399"/>
+                <rect class="star-pill-spark" x="10" y="8" width="1" height="1" fill="#fde047"/>
+              </svg>
+            </span>
+            <span id="githubStarLabel">GitHub Star</span>
+          </button>
         </div>
       </div>
 
@@ -1651,6 +1848,9 @@
             filterWorking: 'Working',
             filterNeedsYou: 'Needs You',
             filterIdle: 'Idle',
+            starLabel: 'GitHub Star',
+            starThanks: 'Thanks!',
+            starTitle: 'Star orca-pixel-office on GitHub',
             minimapTitle: 'Click or drag minimap to pan quickly',
             minimapLabel: 'Map',
             minimapCollapse: 'Collapse map',
@@ -1788,6 +1988,9 @@
             filterWorking: '忙碌',
             filterNeedsYou: '等你',
             filterIdle: '待命',
+            starLabel: 'GitHub Star',
+            starThanks: '谢谢！',
+            starTitle: '觉得好用？去 GitHub 点颗星支持一下',
             minimapTitle: '点击或拖拽缩略地图快速定位',
             minimapLabel: '地图',
             minimapCollapse: '缩小地图',
@@ -1927,6 +2130,9 @@
             filterWorking: '作業中',
             filterNeedsYou: '確認待ち',
             filterIdle: '待機',
+            starLabel: 'GitHub Star',
+            starThanks: '感謝！',
+            starTitle: 'GitHub で Star を贈る',
             minimapTitle: 'ミニマップをクリックまたはドラッグして素早く移動',
             minimapLabel: 'マップ',
             minimapCollapse: 'マップを縮小',
@@ -3247,6 +3453,14 @@
           setElText('filterLabelWorking', t('filterWorking'))
           setElText('filterLabelNeedsYou', t('filterNeedsYou'))
           setElText('filterLabelIdle', t('filterIdle'))
+          const starBtnEl = document.getElementById('githubStarBtn')
+          if (starBtnEl) {
+            if (!starBtnEl.dataset.thanks) {
+              setElText('githubStarLabel', t('starLabel'))
+            }
+            starBtnEl.title = t('starTitle')
+            starBtnEl.setAttribute('aria-label', t('starTitle'))
+          }
           setElText('hintText', t('hintText'))
           setElText('resetConfirmTitle', t('resetConfirmTitle'))
           setElText('resetConfirmMessage', t('resetConfirmMessage'))
@@ -7648,6 +7862,64 @@
         if (historyOverlay) {
           historyOverlay.addEventListener('click', (ev) => {
             if (ev.target === historyOverlay) closeProjectHistory()
+          })
+        }
+
+        const githubStarBtn = document.getElementById('githubStarBtn')
+        const GITHUB_REPO_URL = 'https://github.com/wallowbear/orca-pixel-office'
+        let starThanksTimer = null
+        const spawnMiniStarBurst = (btn) => {
+          if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+          const icon = btn.querySelector('.star-pill-icon') || btn
+          const rect = icon.getBoundingClientRect()
+          const cx = rect.left + rect.width / 2
+          const cy = rect.top + rect.height / 2
+          const sparks = [
+            [-14, -10, '#fbbf24'],
+            [14, -11, '#fde047'],
+            [-16, 4, '#fb7185'],
+            [16, 5, '#38bdf8'],
+            [0, -15, '#34d399'],
+            [8, 12, '#a78bfa'],
+          ]
+          for (const [tx, ty, color] of sparks) {
+            const dot = document.createElement('span')
+            dot.className = 'star-pill-burst'
+            dot.style.left = `${cx - 1.5}px`
+            dot.style.top = `${cy - 1.5}px`
+            dot.style.background = color
+            dot.style.setProperty('--tx', `${tx}px`)
+            dot.style.setProperty('--ty', `${ty}px`)
+            document.body.appendChild(dot)
+            setTimeout(() => dot.remove(), 560)
+          }
+        }
+        if (githubStarBtn) {
+          githubStarBtn.addEventListener('click', async () => {
+            spawnMiniStarBurst(githubStarBtn)
+            githubStarBtn.classList.remove('is-celebrating')
+            void githubStarBtn.offsetWidth
+            githubStarBtn.classList.add('is-celebrating')
+            githubStarBtn.dataset.thanks = '1'
+            const labelEl = document.getElementById('githubStarLabel')
+            if (labelEl) labelEl.textContent = t('starThanks')
+            if (starThanksTimer) clearTimeout(starThanksTimer)
+            starThanksTimer = setTimeout(() => {
+              delete githubStarBtn.dataset.thanks
+              githubStarBtn.classList.remove('is-celebrating')
+              if (labelEl) labelEl.textContent = t('starLabel')
+            }, 2200)
+            try {
+              if (window.orca?.shell?.openExternal) {
+                await window.orca.shell.openExternal(GITHUB_REPO_URL)
+              } else {
+                window.open(GITHUB_REPO_URL, '_blank', 'noopener,noreferrer')
+              }
+            } catch {
+              try {
+                window.open(GITHUB_REPO_URL, '_blank', 'noopener,noreferrer')
+              } catch {}
+            }
           })
         }
 

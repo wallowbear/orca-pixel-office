@@ -18,6 +18,12 @@ Bots と Projects の2フロア構成、状態フィルター、ミニマップ�
 
 メイン Agent とサブ Agent は同じ色の破線で結ばれ、タスクの親子関係を示します。
 
+<p align="center">
+  <a href="https://github.com/wallowbear/orca-pixel-office">
+    <img src="./star-banner.ja.svg" width="800" alt="orca-pixel-office に GitHub Star を贈る" />
+  </a>
+</p>
+
 ## リリース版のインストール
 
 Orca のプラグイン設定で Git URL からのインストールを選び、次を入力します。

@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.29 - 2026-12-30
+
+- **GitHub Star:** Added a compact animated `GitHub Star` button to the panel filter bar and added animated pixel-office Star banners (`star-banner.svg`, `star-banner.zh-CN.svg`, `star-banner.ja.svg`) to the English, Simplified Chinese, and Japanese READMEs.
+- **GitHub Star：** 在面板筛选栏右侧新增轻量动效 `GitHub Star` 按钮（支持点击打开仓库与双主题/多语言适配），并为中、英、日三语 README 新增动态像素小办公室 Star 横幅。
+- **GitHub Star：** パネルのフィルターバー右側に控えめなアニメーション付き `GitHub Star` ボタンを追加し、英語・簡体字中国語・日本語の README にアニメーション付きピクセルオフィスの Star バナーを追加しました。
+
 ## 0.2.28 - 2026-12-29
 
 - **Floor color:** Custom floor colors are no longer darkened in night mode and now match the selected color directly.

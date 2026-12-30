@@ -18,6 +18,12 @@ The image above shows the plugin panel.
 
 Dashed lines connect main agents and subagents in the same color to show their task relationships.
 
+<p align="center">
+  <a href="https://github.com/wallowbear/orca-pixel-office">
+    <img src="./star-banner.svg" width="800" alt="Star orca-pixel-office on GitHub" />
+  </a>
+</p>
+
 ## Install a release
 
 In Orca's plugin settings, choose installation from a Git URL and enter:
